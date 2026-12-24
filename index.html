@@ -24,9 +24,9 @@ label{color:var(--dim);display:flex;gap:5px;align-items:center}
 #stage{flex:1;display:flex;position:relative;min-width:0;min-height:0;overflow:hidden;background:var(--desk);perspective:2000px}
 #pgprev{left:6px}#pgnext{right:6px}
 main{flex:1;overflow:auto;padding:20px 48px;perspective:2000px;position:relative;z-index:1}
-.sheet{display:none;position:relative;width:100%;aspect-ratio:210/297;height:max-content;padding:56px 56px 64px;background:var(--bg);box-shadow:inset 14px 0 18px -16px #0007,0 6px 24px #0004;border-radius:3px 8px 8px 3px}
+.sheet{display:none;position:relative;flex:none;width:var(--pw,420px);height:var(--ph,594px);padding:32px 40px 38px;background:var(--bg);box-shadow:inset 14px 0 18px -16px #0007,0 6px 24px #0004;border-radius:3px 8px 8px 3px}
 .sheet.open,.leaf .sheet{display:block}
-.sheet::after{content:attr(data-page);position:absolute;bottom:18px;left:0;right:0;text-align:center;font-size:14px;color:var(--dim)}
+.sheet::after{content:attr(data-page);position:absolute;bottom:11px;left:0;right:0;text-align:center;font-size:12px;color:var(--dim)}
 .leaf{position:absolute;margin:0;max-width:none;pointer-events:none;transform-style:preserve-3d}
 .strip{position:absolute;top:0;height:100%;transform-style:preserve-3d;transform-origin:left center}
 .face,.back{position:absolute;inset:0 -1px 0 0;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
@@ -60,6 +60,9 @@ a[href]{color:var(--hi)}
 #ticks i{width:28px;text-align:center;font-style:normal}
 #ticks i.on{color:var(--ink);font-weight:700}
 [hidden]{display:none!important}
+.pic{display:block;height:auto;max-width:100%;margin:0 auto 1em;border-radius:4px;-webkit-user-drag:none}
+.jacket.add{background:transparent;border:2px dashed #8889;box-shadow:none;font-size:46px;color:var(--dim)}
+.jacket.add::after{content:none}
 #credit{width:100%;text-align:center;font:italic 11px/1.3 Georgia,serif;color:var(--dim);opacity:.75}
 #add{width:min(620px,94vw);border:1px solid #8886;border-radius:14px;background:var(--card);color:var(--ink);padding:14px}
 #add::backdrop{background:#0008}
@@ -67,11 +70,10 @@ a[href]{color:var(--hi)}
 #addmsg{color:var(--dim);margin:0 0 8px;min-height:1.2em}
 #text.two{display:flex;max-width:1400px}
 #text.two,.leaf.two{max-width:1400px;font-size:calc(var(--fs)*.85)}
-#text.two .sheet{height:auto;flex:1 1 0;min-width:0}
 #text.two .sheet.open:nth-child(odd),.leaf .sheet.lp{border-radius:8px 0 0 8px;box-shadow:inset -18px 0 22px -18px #0008,0 6px 24px #0004}
 #text.two .sheet.open:nth-child(even),.leaf .sheet.rp{border-radius:0 8px 8px 0;box-shadow:inset 18px 0 22px -18px #0008,0 6px 24px #0004}
 .sheet.blank::after{content:""}
-@media(max-width:700px){#text.two,.leaf.two{font-size:calc(var(--fs)*.6)}#text.two .sheet{padding:16px 10px 34px}.leaf.two .sheet{padding:16px 10px 34px}}
+@media(max-width:700px){#text.two,.leaf.two{font-size:calc(var(--fs)*.6)}#text.two .sheet{padding:14px 10px 30px}.leaf.two .sheet{padding:14px 10px 30px}}
 #cover{display:block;width:100%;max-width:180px;margin:16px auto 8px;border-radius:4px;box-shadow:0 4px 14px #0006}
 #info{font-size:13px;overflow-wrap:anywhere}#info div{margin:3px 0}
 #bookbox button{width:100%;margin-top:8px}
@@ -92,7 +94,7 @@ footer label{font-size:0}footer select{max-width:120px}
 #mini{display:block;width:100%;text-align:center;font-size:12px;color:var(--dim)}
 #side{display:none;position:fixed;top:52px;right:0;bottom:0;width:min(300px,85vw);z-index:5;box-shadow:-8px 0 20px #0006}
 #side.show{display:block}
-main{padding:10px 8px 56px}.sheet{padding:26px 22px 48px}
+.sheet{padding:18px 18px 32px}
 .turner{top:auto;bottom:6px;padding:4px 14px}
 #panel{top:56px;right:3vw}
 }
@@ -129,9 +131,48 @@ header{padding:4px 6px}footer{gap:5px;padding:4px 4px calc(4px + env(safe-area-i
 .top{padding:10px}.top b{font-size:17px}.top button{white-space:nowrap;padding:6px 8px}
 #mini{font-size:11px}#status{font-size:11px;height:14px;line-height:14px}
 .opts #credit{font-size:10px}
-main{padding:4px 4px 44px}.sheet{padding:18px 16px 42px}
+main{padding:4px 4px 44px}.sheet{padding:16px 16px 30px}
 #books{grid-template-columns:repeat(auto-fill,minmax(105px,1fr))}
 }
+/* ---------- optional glow: underglow behind the page and glowing text, both off until switched on ---------- */
+body{--n:#2fb8ff}
+body.aura #text .sheet.open::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
+  filter:opacity(0);transition:filter 2.4s ease;will-change:transform,opacity;animation:breathe 11s ease-in-out infinite;
+  box-shadow:0 0 0 1.5px var(--n),0 0 16px 5px var(--n),0 0 40px 12px color-mix(in srgb,var(--n) 85%,transparent),0 8px 70px 18px color-mix(in srgb,var(--n) 55%,transparent)}
+body.aura.live #text .sheet.open::before{filter:opacity(1)}
+body.aura:not(.dark) #text .sheet.open::before{box-shadow:0 0 0 2px var(--n),0 0 16px 6px var(--n),0 0 40px 12px color-mix(in srgb,var(--n) 70%,transparent),0 8px 60px 14px color-mix(in srgb,var(--n) 40%,transparent)}
+@keyframes breathe{0%,100%{opacity:.5;transform:translate(-2px,1px) scale(.998)}30%{opacity:.82}50%{opacity:1;transform:translate(2px,-1px) scale(1.005)}72%{opacity:.7}}
+body.aura main{padding-top:20px;padding-bottom:20px}
+@media(max-width:700px),(max-height:500px){body.aura main{padding:12px 12px 48px}
+  body.aura #text .sheet.open::before{box-shadow:0 0 0 1.5px var(--n),0 0 12px 5px var(--n),0 0 24px 9px color-mix(in srgb,var(--n) 70%,transparent)}
+  body.aura:not(.dark) #text .sheet.open::before{box-shadow:0 0 0 2px var(--n),0 0 12px 5px var(--n),0 0 24px 9px color-mix(in srgb,var(--n) 55%,transparent)}}
+#text span{transition:color 1.2s,text-shadow 1.2s,background-color 1.2s}
+body.tg #text span.on,body.tg .leaf span.on{background:transparent;text-decoration:underline 1px color-mix(in srgb,var(--read) 70%,transparent);text-underline-offset:4px}
+body.tg.live #text span.on,body.tg.live .leaf span.on{text-decoration:none}
+body.tg.live.dark #text span.on,body.tg.live.dark .leaf span.on{color:color-mix(in srgb,var(--read) 30%,#fff);text-shadow:0 0 .2em var(--read),0 0 .55em var(--read),0 0 1em color-mix(in srgb,var(--read) 60%,transparent)}
+body.tg.live:not(.dark) #text span.on,body.tg.live:not(.dark) .leaf span.on{color:color-mix(in srgb,var(--read) 42%,#000);background:color-mix(in srgb,var(--read) 13%,transparent);
+  text-shadow:0 0 .12em var(--read),0 0 .4em var(--read),0 0 .8em var(--read)}
+#glowbox{right:12px;top:58px;width:min(300px,94vw);padding:14px}
+.gl{display:flex;justify-content:space-between;align-items:center;color:var(--ink);font-weight:700;cursor:pointer}
+.sw{appearance:none;-webkit-appearance:none;width:44px;height:26px;margin:0;padding:0;border:0;border-radius:13px;background:#8888;position:relative;flex:none;min-height:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s}
+.sw:checked{background:var(--hi)}.sw:checked::after{left:21px}
+.dots{display:flex;gap:10px;margin:10px 0 16px}
+.dots button{width:34px;height:34px;min-height:0;border-radius:50%;padding:0;border:0;background:var(--c);box-shadow:0 0 10px var(--c)}
+.dots button[aria-pressed="true"]{outline:2px solid var(--ink);outline-offset:3px}
+#glowbox small{color:var(--dim);display:block}
+@media(max-width:700px),(max-height:500px){#glowbox{top:56px;right:3vw}}
+@media(prefers-reduced-motion:reduce){body.aura #text .sheet.open::before{animation:none}}
+/* ---------- the page is sized to the window, so there is nothing to scroll ---------- */
+main{overflow:hidden}
+main:has(#drop:not([hidden])){overflow:auto}
+#text{display:flex;justify-content:center;align-items:flex-start;position:relative}
+#text,#text.two,.leaf,.leaf.two{max-width:none}
+#text p:last-child,.leaf p:last-child{margin-bottom:0}
+.sheet.measure{position:absolute;left:0;top:0;visibility:hidden}
+.br{flex-basis:100%;height:0;margin-top:-8px}
+#sizes{display:flex;gap:4px;flex:none}
+#sizes button{min-width:40px}
 </style>
 </head>
 <body>
@@ -145,12 +186,13 @@ main{padding:4px 4px 44px}.sheet{padding:18px 16px 42px}
   <button id="spread">📖 Two pages</button>
   <select id="chapter" hidden aria-label="Chapter"></select>
   <input id="q" type="search" placeholder="Search in book…">
+  <span class="br"></span>
+  <span id="sizes"><button id="smaller" aria-label="Smaller text">A−</button><button id="bigger" aria-label="Bigger text">A+</button></span>
   <button id="bms">🔖 Bookmarks</button>
   <button id="hls">🖍 Highlights</button>
   <label>Font <select id="font"></select></label>
-  <button id="smaller" aria-label="Smaller text">A−</button>
-  <button id="bigger" aria-label="Bigger text">A+</button>
   <select id="theme" aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option><option value="beige">Beige</option></select>
+  <button id="glowbtn" aria-expanded="false">✨ Glow</button>
   <label>Reading highlight <select id="readc">
     <option value="#5cbcf6">Light sky blue</option><option value="#e8862e">Warm orange</option><option value="#22a86b">Mint green</option>
     <option value="#8a6ae0">Lavender</option><option value="#e0568c">Rose pink</option></select></label>
@@ -166,6 +208,7 @@ main{padding:4px 4px 44px}.sheet{padding:18px 16px 42px}
   <div class="top"><b>My library</b><button id="backup">Back up</button><button id="restore">Restore</button><button id="shelfclose">Close</button></div>
   <p id="empty">Books you open will stand here.</p><div id="books"></div>
   <input id="restorefile" type="file" accept=".json,application/json" hidden>
+  <input id="shelffile" type="file" accept=".pdf,.epub,.docx,application/pdf,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
 </dialog>
 <div id="body">
 <div id="stage">
@@ -189,6 +232,13 @@ main{padding:4px 4px 44px}.sheet{padding:18px 16px 42px}
 </aside>
 </div>
 <div id="panel" class="pop" hidden></div>
+<div id="glowbox" class="pop" hidden>
+  <label class="gl">Page underglow <input id="aurasw" class="sw" type="checkbox" role="switch"></label>
+  <div id="auradots" class="dots" role="group" aria-label="Underglow colour"></div>
+  <label class="gl">Glowing text <input id="tgsw" class="sw" type="checkbox" role="switch"></label>
+  <div id="tgdots" class="dots" role="group" aria-label="Reading colour"></div>
+  <small>The glow comes on while reading and fades when you pause.</small>
+</div>
 <div id="menu" class="pop" hidden></div>
 <footer>
   <button id="prev" aria-label="Previous sentence">⏮</button>
@@ -246,6 +296,92 @@ function sentences(para){
 }
 const clean = t => t.replace(/\u00ad/g,"").replace(/\s+/g," ").trim();
 
+/* ---------- pictures inside a book: shown in place, never read aloud ---------- */
+async function picture(source){              // shrink to a light JPEG; tiny ornaments are skipped
+  try {
+    let im = source;
+    if (source instanceof Blob) {
+      const url = URL.createObjectURL(source); im = new Image(); im.src = url;
+      try { await im.decode(); } finally { URL.revokeObjectURL(url); }
+    }
+    const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+    if (w < 48 || h < 48) return null;
+    const k = Math.min(1, 1000 / Math.max(w,h)), c = document.createElement("canvas");
+    c.width = Math.round(w*k); c.height = Math.round(h*k);
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(im,0,0,c.width,c.height);
+    return {src:c.toDataURL("image/jpeg", .82), w:c.width, h:c.height};
+  } catch { return null; }
+}
+/* Walks a page in reading order. Each paragraph remembers the pictures just before it (imgs)
+   and any inside it (after), so pictures never change the sentences that are read. */
+function collector(chapters, firstName){
+  const BLOCK = "p,h1,h2,h3,h4,h5,h6,li,blockquote,div,pre,td,dt,dd,figcaption";
+  let buf = "", block = null, before = [], inside = [];
+  const flush = () => {
+    const t = clean(buf); buf = ""; if (!t) { before.push(...inside.splice(0)); return; }
+    if (!chapters.length) chapters.push({name:firstName, paras:[]});
+    chapters.at(-1).paras.push({t, imgs:before.splice(0), after:inside.splice(0)});
+  };
+  const settle = () => {                      // pictures left at a chapter's end stay in that chapter
+    flush(); const last = chapters.at(-1)?.paras.at(-1); if (last) (last.after ||= []).push(...before.splice(0));
+  };
+  async function walk(body, load){
+    const walker = body.ownerDocument.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.nodeName === "X-CH") { settle(); chapters.push({name:n.dataset.n, paras:[]}); }
+      else if (n.nodeType === 3) {
+        const b = n.parentElement.closest(BLOCK);
+        if (b !== block) { flush(); block = b; }
+        buf += n.data;
+      } else if (/^(img|image)$/i.test(n.localName)) {
+        if (n.parentElement.closest(BLOCK) !== block) { flush(); block = null; }
+        const pic = await load(n.getAttribute("src") || n.getAttribute("xlink:href") || n.getAttribute("href"));
+        if (pic) (clean(buf) ? inside : before).push(pic);
+      }
+    }
+    flush();
+  }
+  return {walk, settle};
+}
+async function imageBoxes(OPS, page){        // where the pictures sit on a PDF page
+  const {fnArray, argsArray} = await page.getOperatorList(), boxes = [], stack = [];
+  let m = [1,0,0,1,0,0];
+  fnArray.forEach((f,k) => {
+    const a = argsArray[k];
+    if (f === OPS.save) stack.push(m);
+    else if (f === OPS.restore || f === OPS.paintFormXObjectEnd) m = stack.pop() || m;
+    else if (f === OPS.transform) m = mul(m, a);
+    else if (f === OPS.paintFormXObjectBegin) { stack.push(m); if (a[0]) m = mul(m, a[0]); }
+    else if (f === OPS.paintImageXObject || f === OPS.paintInlineImageXObject) {
+      const xs = [m[4], m[0]+m[4], m[2]+m[4], m[0]+m[2]+m[4]], ys = [m[5], m[1]+m[5], m[3]+m[5], m[1]+m[3]+m[5]];
+      const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      if (box[2]-box[0] > 40 && box[3]-box[1] > 40) boxes.push(box);
+    }
+  });
+  return boxes.sort((a,b) => b[3] - a[3]);
+}
+async function pdfPictures(pdfjs, page, chars){
+  const [x0,y0,x1,y1] = page.view, full = (x1-x0) * (y1-y0);
+  // a full-page image behind lots of text is a background or a scan, not an illustration
+  const boxes = (await imageBoxes(pdfjs.OPS, page)).filter(b => chars < 400 || (b[2]-b[0]) * (b[3]-b[1]) < full * .85);
+  if (!boxes.length) return [];
+  const vp = page.getViewport({scale:Math.min(2, 1400 / page.getViewport({scale:1}).width)});
+  const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
+  await page.render({canvasContext:c.getContext("2d"), viewport:vp}).promise;
+  const out = [];
+  for (const b of boxes) {
+    const [ax,ay,bx,by] = vp.convertToViewportRectangle(b);
+    const x = Math.max(0, Math.min(ax,bx)), y = Math.max(0, Math.min(ay,by));
+    const w = Math.min(c.width, Math.max(ax,bx)) - x, h = Math.min(c.height, Math.max(ay,by)) - y;
+    if (w < 48 || h < 48) continue;
+    const cut = document.createElement("canvas"); cut.width = w; cut.height = h;
+    cut.getContext("2d").drawImage(c, x, y, w, h, 0, 0, w, h);
+    const pic = await picture(cut); if (pic) out.push({...pic, y:(b[1]+b[3]) / 2});
+  }
+  c.width = c.height = 0;
+  return out;
+}
+
 /* ---------- PDF ---------- */
 async function thumb(source, w, h){           // small JPEG of a cover
   const c = document.createElement("canvas"); c.width = 360; c.height = Math.round(360 * h / w);
@@ -278,10 +414,10 @@ async function readPDF(data){
   const pdfjs = await import(PDFJS + "pdf.min.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.mjs";
   const doc = await pdfjs.getDocument({data}).promise;
-  const pages = [];
+  const pages = [], pictures = [];
   for (let n = 1; n <= doc.numPages; n++) {
     status(`Reading page ${n} of ${doc.numPages}…`);
-    const {items} = await (await doc.getPage(n)).getTextContent();
+    const page = await doc.getPage(n), {items} = await page.getTextContent();
     const lines = []; let cur = null;
     for (const it of items) {
       if (!it.str) continue;
@@ -291,6 +427,8 @@ async function readPDF(data){
       cur.t += it.str; cur.end = it.transform[4] + it.width;
     }
     pages.push(lines.filter(l => l.t.trim()));
+    try { for (const pic of await pdfPictures(pdfjs, page, items.reduce((s,it) => s + it.str.length, 0))) pictures.push({...pic, pg:n}); }
+    catch (e) { console.warn("Picture skipped on page", n, e); }
   }
   // running headers/footers: top or bottom line repeated on many pages
   const norm = t => clean(t).replace(/\d+/g,"#");
@@ -299,19 +437,27 @@ async function readPDF(data){
   const isJunk = (l,k,p) => (k === 0 || k === p.length-1) &&
       (/^\s*(\d+|[ivxl]+)\s*$/i.test(l.t) || (pages.length > 4 && seen[norm(l.t)] > pages.length * .3));
 
-  const paras = []; let text = "", start = 1;
-  const flush = () => { if (text) paras.push({pg:start, t:text}); text = ""; };
+  const paras = []; let text = "", start = 1, top = 0;
+  const flush = () => { if (text) paras.push({pg:start, y:top, t:text}); text = ""; };
   pages.forEach((page, p) => {
     const lines = page.filter((l,k) => !isJunk(l,k,page));
     lines.forEach((l,k) => {
       const prev = lines[k-1], t = l.t.trim();
       if (prev && (prev.y - l.y > l.h * 1.9 || prev.y < l.y || l.x - prev.x > l.h * .9)) flush();
-      if (!text) start = p+1;
+      if (!text) { start = p+1; top = l.y; }
       text = /\p{L}-$/u.test(text) && /^\p{Ll}/u.test(t) ? text.slice(0,-1) + t : (text ? text + " " : "") + t;
     });
     if (/[.!?…"”']$/.test(text)) flush();
   });
   flush();
+  // place each picture before the first paragraph that starts below it; repeated logos are dropped
+  const times = {}; for (const x of pictures) times[x.src] = (times[x.src] || 0) + 1;
+  for (const x of pictures) {
+    if (!paras.length || (times[x.src] > 2 && times[x.src] > pages.length * .3)) continue;
+    const next = paras.find(q => q.pg > x.pg || (q.pg === x.pg && q.y < x.y));
+    const pic = {src:x.src, w:x.w, h:x.h};
+    next ? (next.imgs ||= []).push(pic) : (paras.at(-1).after ||= []).push(pic);
+  }
   // chapters: the PDF outline, else "Chapter N" headings, else blocks of 10 pages
   let marks = [];
   const walk = async (list, depth) => { for (const o of list || []) {
@@ -367,8 +513,7 @@ async function readEPUB(data){
       ...resolve(n.getElementsByTagNameNS("*","content")[0].getAttribute("src"), path),
       name:clean(n.getElementsByTagNameNS("*","text")[0].textContent)});
   }
-  const chapters = [];
-  const BLOCK = "p,h1,h2,h3,h4,h5,h6,li,blockquote,div,pre,td,dt,dd,figcaption";
+  const chapters = [], reader = collector(chapters, toc.length ? "Beginning" : "Section 1"), seen = new Map();
   for (const ref of opf.getElementsByTagNameNS("*","itemref")) {
     const item = items[ref.getAttribute("idref")]; if (!item) continue;
     const {path} = resolve(item.href, base);
@@ -382,25 +527,18 @@ async function readEPUB(data){
       const target = t.id && doc.getElementById(t.id);
       target ? target.before(m) : doc.body.prepend(m);
     }
-    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
-    let buf = "";
-    const flush = () => {
-      const t = clean(buf); buf = ""; if (!t) return;
-      if (!chapters.length) chapters.push({name:toc.length ? "Beginning" : "Section 1", paras:[]});
-      chapters.at(-1).paras.push({t});
-    };
-    if (!toc.length) chapters.push({name:(doc.querySelector("h1,h2,h3")?.textContent.trim() || `Section ${chapters.length+1}`).slice(0,60), paras:[]});
-    let block = null;
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      if (n.nodeName === "X-CH") { flush(); chapters.push({name:n.dataset.n, paras:[]}); }
-      else if (n.nodeType === 3) {
-        const b = n.parentElement.closest(BLOCK);
-        if (b !== block) { flush(); block = b; }
-        buf += n.data;
+    if (!toc.length) { reader.settle(); chapters.push({name:(doc.querySelector("h1,h2,h3")?.textContent.trim() || `Section ${chapters.length+1}`).slice(0,60), paras:[]}); }
+    await reader.walk(doc.body, async src => {
+      if (!src) return null;
+      const file = resolve(src, path).path;
+      if (!seen.has(file)) {
+        const bytes = await zip.file(file)?.async("arraybuffer");
+        seen.set(file, bytes ? await picture(new Blob([bytes], {type:/\.svg$/i.test(file) ? "image/svg+xml" : ""})) : null);
       }
-    }
-    flush();
+      return seen.get(file);
+    });
   }
+  reader.settle();
   // the book's own font, if it ships one (shown as "Original")
   let font = null;
   const f = all.filter(x => /font|opentype|truetype|woff/i.test(x.type)).sort((a,b) => /bold|italic/i.test(a.href) - /bold|italic/i.test(b.href))[0];
@@ -538,11 +676,16 @@ async function openShelf(){
       await idb("readwrite", o => o.delete("lib:" + b.key)); openShelf(); };
     return card;
   }));
+  const add = el("div","bk"), plus = el("button","jacket add","＋",add);
+  plus.setAttribute("aria-label", "Add a PDF, EPUB or Word file"); plus.onclick = () => $("shelffile").click();
+  el("div","line","",add); el("div","name","Add book",add); el("small","","PDF, EPUB, Word",add);
+  $("books").append(add);
   $("empty").hidden = books.length > 0;
   if (!$("shelf").open) $("shelf").showModal();
 }
 $("libbtn").onclick = () => { document.querySelector("header").classList.remove("menu"); openShelf(); };
 $("shelfclose").onclick = () => $("shelf").close();
+$("shelffile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) { $("shelf").close(); openFile(f); } };
 $("shelf").onkeydown = e => e.stopPropagation();
 
 /* ---------- backup and restore: highlights, bookmarks, places and settings ---------- */
@@ -567,9 +710,13 @@ async function readDOCX(data){
   status("Reading the Word file…");
   if (!window.mammoth) await new Promise((res, rej) => document.head.append(Object.assign(document.createElement("script"),
     {src:"https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js", onload:res, onerror:() => rej(new Error("Check your internet connection."))})));
-  const {value} = await mammoth.extractRawText({arrayBuffer:data});
-  const paras = value.split(/\n+/).map(clean).filter(Boolean).map(t => ({t}));
-  const chapters = [{name:"Document", paras}];
+  const {value} = await mammoth.convertToHtml({arrayBuffer:data});
+  const doc = new DOMParser().parseFromString(value, "text/html");
+  doc.querySelectorAll('sup, li[id^="footnote-"], li[id^="endnote-"]').forEach(e => e.remove());
+  doc.querySelectorAll("br").forEach(e => e.replaceWith(" "));
+  const chapters = [{name:"Document", paras:[]}], reader = collector(chapters, "Document");
+  await reader.walk(doc.body, async src => src?.startsWith("data:") ? picture(await (await fetch(src)).blob()) : null);
+  reader.settle();
   return {chapters, pages:paginate(chapters), cover:null, estimated:true};
 }
 function paginate(chapters){          // about 1800 characters to a page
@@ -641,7 +788,15 @@ async function openFile(file){
     status("Opening…");
     const data = await (ext === "pdf" ? readPDF : ext === "epub" ? readEPUB : readDOCX)(await file.arrayBuffer());
     if (await toEnglish(data.chapters) && data.estimated) data.pages = paginate(data.chapters);
-    for (const c of data.chapters) c.paras = c.paras.map(p => ({pg:p.pg, s:sentences(p.t)})).filter(p => p.s.length);
+    let waiting = [];                          // pictures whose own paragraph had nothing to read
+    for (const c of data.chapters) {
+      c.paras = c.paras.flatMap(p => {
+        const s = sentences(p.t);
+        if (!s.length) { waiting.push(...(p.imgs || []), ...(p.after || [])); return []; }
+        return [{pg:p.pg, s, imgs:[...waiting.splice(0), ...(p.imgs || [])], after:p.after || []}];
+      });
+    }
+    if (waiting.length) data.chapters.findLast(c => c.paras.length)?.paras.at(-1).after.push(...waiting);
     data.chapters = data.chapters.filter(c => c.paras.length);
     if (!data.chapters.length) return status("No readable text found. This may be a scanned (image-only) or copy-protected book.");
     show({...data, meta_:data.meta, key:`${file.name}:${file.size}`, title:file.name.replace(/\.\w+$/,"")});
@@ -662,32 +817,78 @@ function show(b){
   status("Ready. Press Play or the space bar. Click any sentence to start there.");
 }
 
+function pageSize(){                 // one page that fits the free space: A4 shape on a computer, full width on a phone
+  const m = $("main"), c = getComputedStyle(m);
+  const W = m.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+  const H = Math.max(160, Math.floor(m.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom)));
+  const room = Math.floor(two ? W/2 : W);
+  const w = matchMedia("(max-width:700px),(max-height:500px)").matches ? room : Math.min(room, Math.floor(H*210/297));
+  document.body.style.setProperty("--pw", w + "px"); document.body.style.setProperty("--ph", H + "px");
+  return [w, H, size, two, $("font").value].join();
+}
+function paginate2(chapter){          // fill a hidden page until it is full, then start the next one
+  const sheets = [], box = document.createElement("div"); box.className = "sheet open measure"; $("text").append(box);
+  const st = getComputedStyle(box), bottom = box.clientHeight - parseFloat(st.paddingBottom);
+  const width = box.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight), room = bottom - parseFloat(st.paddingTop);
+  let pg;                             // page number in the file, shown under the screen page
+  const full = () => { const x = box.lastElementChild; return !!x && x.offsetTop + x.offsetHeight > bottom + 1; };
+  const flush = () => { if (!box.firstChild) return;
+    const sheet = document.createElement("div"); sheet.className = "sheet"; sheet.dataset.page = `${pg} / ${book.pages}`;
+    sheet.append(...box.childNodes); sheets.push(sheet); pg = undefined; };
+  const pictures = (list, at) => { for (const {src,w,h} of list || []) {
+    const im = Object.assign(document.createElement("img"), {src, className:"pic", alt:"Picture from the book", draggable:false});
+    const fit = max => { const k = Math.min(1, width/w, max/h); im.style.width = w*k + "px"; im.style.height = h*k + "px"; };
+    pg ??= at; fit(room*.62); box.append(im);
+    if (!full()) continue;
+    const left = bottom - im.offsetTop;
+    if (left > room*.35) { fit(left); continue; }
+    im.remove(); flush(); pg = at; fit(room*.8); box.append(im);
+  } };
+  for (const para of chapter.paras) {
+    pictures(para.imgs, para.pg);
+    let p = document.createElement("p");
+    for (const s of para.s) {
+      const n = sents.length; sents.push(s); spans.push([]);
+      let a = 0;
+      while (a < s.length) {
+        const el = document.createElement("span"); el.dataset.n = n; el.dataset.a = a; el.textContent = s.slice(a);
+        if (!p.isConnected) box.append(p);
+        pg ??= para.pg; p.append(el, " ");
+        if (!full()) { spans[n].push(el); break; }
+        // find how many whole words still fit on this page
+        const cuts = [...s.slice(a).matchAll(/\s+/g)].map(m => m.index + m[0].length);
+        let lo = 0, hi = cuts.length - 1, best = 0;
+        while (lo <= hi) { const mid = (lo+hi) >> 1; el.textContent = s.slice(a, a+cuts[mid]); if (full()) hi = mid-1; else { best = cuts[mid]; lo = mid+1; } }
+        if (!best && box.firstChild === p && p.firstChild === el) best = cuts[0] || s.length - a;   // one huge word: keep it
+        if (best) { el.textContent = s.slice(a, a+best); spans[n].push(el); a += best; }
+        else { el.nextSibling.remove(); el.remove(); }
+        if (!p.childNodes.length) p.remove();
+        flush(); p = document.createElement("p");
+      }
+    }
+    pictures(para.after, para.pg);
+  }
+  flush(); box.remove();
+  return sheets;
+}
+let laidOut = "";
 function render(c, at=0){
   ch = Math.min(c, book.chapters.length-1); sents = []; spans = [];
-  const frag = document.createDocumentFragment();
-  let sheet, page;
-  for (const para of book.chapters[ch].paras) {
-    if (para.pg !== page) {
-      page = para.pg; sheet = document.createElement("div"); sheet.className = "sheet";
-      sheet.dataset.page = `${page} / ${book.pages}`; frag.append(sheet);
-    }
-    const p = document.createElement("p");
-    for (const s of para.s) {
-      const el = document.createElement("span"), n = sents.length;
-      el.dataset.n = n; sents.push(s); spans.push(el); paint(n);
-      p.append(el, " ");
-    }
-    sheet.append(p);
-  }
-  if (frag.childElementCount % 2) { const b = document.createElement("div"); b.className = "sheet blank"; frag.append(b); }
-  carried = snap();
-  $("text").replaceChildren(frag); $("chapter").value = ch; $("main").scrollTop = 0;
-  mark(Math.min(at, sents.length-1));
+  carried = snap(); laidOut = pageSize();
+  const sheets = paginate2(book.chapters[ch]);
+  spans.forEach((_,n) => paint(n));
+  if (sheets.length % 2) { const b = document.createElement("div"); b.className = "sheet blank"; sheets.push(b); }
+  $("text").replaceChildren(...sheets); $("chapter").value = ch; $("main").scrollTop = 0;
+  mark(Math.max(0, Math.min(at, sents.length-1)));
 }
-function mark(n){
-  spans[i]?.classList.remove("on"); i = n; spans[i]?.classList.add("on");
-  turnTo(spans[i]?.closest(".sheet"));
-  follow();
+function reflow(force){               // the window, font or layout changed: cut the pages again
+  if (!book || !spans.length || (pageSize() === laidOut && !force)) return;
+  document.querySelectorAll(".leaf,.cast").forEach(x => x.remove());
+  $("text").replaceChildren(); render(ch, i);
+}
+function mark(n, sheet){
+  spans[i]?.forEach(el => el.classList.remove("on")); i = n; spans[i]?.forEach(el => el.classList.add("on"));
+  turnTo(sheet || spans[i]?.[0]?.closest(".sheet"));
   store.set(book.key, [ch,i]);
   stats();
 }
@@ -696,15 +897,10 @@ let two = !!store.get("two"), carried = [];
 const rect = el => { const r = el.getBoundingClientRect(), st = $("stage").getBoundingClientRect(); return {left:r.left-st.left, top:r.top-st.top, width:r.width, height:r.height}; };
 const snap = () => [...$("text").querySelectorAll(".sheet.open")].map((el,k) => {
   const node = el.cloneNode(true); node.classList.add(k ? "rp" : "lp"); return {node, r:rect(el)}; });
-function follow(){                     // scroll only when the spoken sentence nears an edge, so the page stays still
-  const el = spans[i]; if (!el) return;
-  const m = $("main").getBoundingClientRect(), r = el.getBoundingClientRect();
-  if (r.top < m.top + 40 || r.bottom > m.bottom - 70) $("main").scrollBy({top:r.top - m.top - m.height*.3, behavior:"smooth"});
-}
 function turnTo(sheet){                      // show the page or the open spread, with a paper page-turn
   if (!sheet || sheet.classList.contains("open")) { carried = []; return; }
   const all = [...$("text").children], at = all.indexOf(sheet), show = two ? all.slice(at - at%2, at - at%2 + 2) : [sheet];
-  const page = parseInt(sheet.dataset.page), forward = page >= shownPage;
+  const page = ch*1e6 + at, forward = page >= shownPage;
   document.querySelectorAll(".leaf,.cast").forEach(x => x.remove());
   const now = snap(), old = now.length ? now : carried; carried = [];
   all.forEach(x => x.classList.toggle("open", show.includes(x))); shownPage = page; $("main").scrollTop = 0;
@@ -761,21 +957,15 @@ function curl(page, r, forward, under, reverse){       // the page is cut into s
 }
 function turnPage(d){                        // manual page turn; reading continues from the new page
   if (!book) return;
-  if (two) {
-    const all = [...$("text").children], L = all.findIndex(x => x.classList.contains("open"));
-    const hit = all[L + 2*d]?.querySelector("span[data-n]");
-    if (hit) return jump(+hit.dataset.n);
-    const c = ch + d; if (c < 0 || c >= book.chapters.length) return;
-    let n = 0;
-    if (d < 0) { const m = book.meta[c], pages = [...new Set(m.map(x => x.pg))], p = pages[pages.length-1 - (pages.length-1)%2]; n = m.findIndex(x => x.pg === p); }
-    return goTo(c, n);
-  }
-  const pg = book.meta[ch][i].pg, list = book.meta[ch];
-  let n = d > 0 ? list.findIndex(m => m.pg > pg) : list.findLastIndex(m => m.pg < pg);
-  if (n >= 0) return jump(d > 0 ? n : list.findIndex(m => m.pg === list[n].pg));
+  const all = [...$("text").children], cur = all.findIndex(x => x.classList.contains("open"));
+  const sheet = all[cur + d*(two ? 2 : 1)], found = sheet ? [...sheet.querySelectorAll("span[data-n]")] : [];
+  const first = found.find(x => x.dataset.a === "0") || found[0];
+  if (first) { halt(); mark(+first.dataset.n, sheet); if (playing) speak(run); return; }
+  if (sheet && !sheet.classList.contains("blank")) return turnTo(sheet);      // a page holding only a picture
   const c = ch + d; if (c < 0 || c >= book.chapters.length) return;
-  const other = book.meta[c];
-  goTo(c, d > 0 ? 0 : other.findIndex(m => m.pg === other.at(-1).pg));
+  goTo(c, 0);
+  if (d < 0) { const last = [...$("text").querySelectorAll(".sheet:not(.blank)")].at(-1), x = last?.querySelector("span[data-n]");
+    if (x) { halt(); mark(+x.dataset.n, last); if (playing) speak(run); } }
 }
 function stats(){
   const list = book.meta[ch], m = list[i]; if (!m) return;
@@ -827,9 +1017,17 @@ function utter(text){
 }
 function queue(n, token){
   const parts = chunks(sents[n]);
+  let from = 0;
   parts.forEach((text,k) => {
-    const u = utter(text);
-    u.onstart = () => { if (token !== run) return; lastEvent = Date.now(); if (n !== i) mark(n); fill(token); };
+    const u = utter(text), off = sents[n].indexOf(text, from); from = off + text.length;
+    const flip = at => {                    // turn when the voice reaches the words on the next page
+      if (token !== run || n !== i) return;
+      const el = spans[n]?.findLast(x => +x.dataset.a <= at); if (el) turnTo(el.closest(".sheet"));
+    };
+    u.onboundary = e => { if (off + e.charIndex > 0) flip(off + e.charIndex); };
+    u.onstart = () => { if (token !== run) return; lastEvent = Date.now(); if (n !== i) mark(n); fill(token);
+      for (const el of spans[n] || []) { const a = +el.dataset.a;      // timed estimate, for voices that do not report words
+        if (a > off && a < off + text.length) setTimeout(() => flip(a), (a - off) / (14 * u.rate) * 1000); } };
     u.onend = () => {
       if (token !== run) return;
       lastEvent = Date.now(); live.splice(live.indexOf(u), 1);
@@ -860,9 +1058,9 @@ function halt(){ run++; live = []; synth.cancel(); }
 function restart(){ halt(); if (playing) speak(run); }
 let lock;
 const awake = () => navigator.wakeLock?.request("screen").then(l => lock = l).catch(() => {});
-function play(){ if (!book) return $("file").click(); playing = true; awake(); $("play").textContent = "⏸ Pause";
+function play(){ if (!book) return $("file").click(); playing = true; glow(); awake(); $("play").textContent = "⏸ Pause";
   restart(); }
-function stop(){ lock?.release().catch(() => {}); playing = false; halt(); $("play").textContent = "▶ Play"; status(""); }
+function stop(){ lock?.release().catch(() => {}); playing = false; glow(); halt(); $("play").textContent = "▶ Play"; status(""); }
 function jump(n){ if (!book || n < 0 || n >= sents.length) return; halt(); mark(n); if (playing) speak(run); }
 setInterval(() => {                         // restart if the browser silently stalls
   if (!playing || document.hidden) return;
@@ -895,11 +1093,11 @@ synth.onvoiceschanged = fillVoices; fillVoices();
 $("sleep").onchange = e => { clearTimeout(sleepTimer); const m = +e.target.value; e.target.blur();
   if (m) sleepTimer = setTimeout(() => { stop(); $("sleep").value = "0"; status("Sleep timer ended. Good night."); }, m*60000); };
 let size = store.get("size") || 20;
-const resize = d => { size = Math.min(34, Math.max(15, size+d)); store.set("size",size); document.body.style.setProperty("--fs", size+"px"); };
+const resize = d => { size = Math.min(34, Math.max(15, size+d)); store.set("size",size); document.body.style.setProperty("--fs", size+"px"); reflow(); };
 resize(0);
 $("bigger").onclick = () => resize(2);
 $("smaller").onclick = () => resize(-2);
-const theme = t => { document.body.className = t; $("theme").value = t; store.set("theme",t); };
+const theme = t => { document.body.classList.remove("light","dark","beige"); document.body.classList.add(t); $("theme").value = t; store.set("theme",t); };
 theme(store.get("theme") || "light");
 $("theme").onchange = e => { theme(e.target.value); e.target.blur(); };
 
@@ -923,21 +1121,23 @@ let notes = {bm:[], hl:[]}, pick = null;
 function loadNotes(){ notes = store.get("notes:" + book.key) || {bm:[], hl:[]}; }
 const saveNotes = () => store.set("notes:" + book.key, notes);
 function paint(n){
-  const el = spans[n], s = sents[n], color = new Array(s.length);
+  const s = sents[n], color = new Array(s.length);
   for (const h of notes.hl) for (const r of h.r) if (r.c === ch && r.n === n) color.fill(h.color, r.a, r.b);
-  el.replaceChildren();
-  for (let a = 0, b = 1; b <= s.length; b++) {
-    if (b < s.length && color[b] === color[a]) continue;
-    let node = s.slice(a,b);
-    if (color[a]) { const m = document.createElement("mark"); m.style.setProperty("--c", hex(color[a])); m.textContent = node; node = m; }
-    el.append(node); a = b;
+  for (const el of spans[n]) {
+    const from = +el.dataset.a, to = from + el.textContent.length;
+    el.replaceChildren();
+    for (let a = from, b = from+1; b <= to; b++) {
+      if (b < to && color[b] === color[a]) continue;
+      let node = s.slice(a,b);
+      if (color[a]) { const m = document.createElement("mark"); m.style.setProperty("--c", hex(color[a])); m.textContent = node; node = m; }
+      el.append(node); a = b;
+    }
   }
 }
 const repaint = () => spans.forEach((_,n) => paint(n));
 function goTo(c, n){
   halt();
   if (c !== ch) render(c, n); else mark(n);
-  spans[i]?.scrollIntoView({block:"center"});
   if (playing) speak(run);
 }
 
@@ -1031,7 +1231,7 @@ $("text").addEventListener("pointerdown", e => {
     const r = p ? null : document.caretRangeFromPoint(e.clientX, e.clientY);
     const node = p ? p.offsetNode : r?.startContainer, off = p ? p.offset : r?.startOffset;
     if (!node || !el.contains(node)) return;
-    const n = +el.dataset.n, at = offsetIn(el, node, off);
+    const n = +el.dataset.n, at = +el.dataset.a + offsetIn(el, node, off);
     for (const m of sents[n].matchAll(/[\p{L}\p{N}'’-]+/gu))
       if (at >= m.index && at <= m.index + m[0].length) { held = true; return showMenu([{n, a:m.index, b:m.index+m[0].length}], e.clientX, e.clientY); }
   }, 500);
@@ -1042,12 +1242,15 @@ addEventListener("pointerup", e => {
   const sel = getSelection();
   if (held || sel.isCollapsed || !$("text").contains(sel.anchorNode)) return;
   const range = sel.getRangeAt(0), out = [];
-  spans.forEach((el,n) => {
+  spans.forEach((els,n) => els.forEach(el => {
     if (!range.intersectsNode(el)) return;
-    const a = el.contains(range.startContainer) ? offsetIn(el, range.startContainer, range.startOffset) : 0;
-    const b = el.contains(range.endContainer) ? offsetIn(el, range.endContainer, range.endOffset) : sents[n].length;
-    if (b > a) out.push({n,a,b});
-  });
+    const from = +el.dataset.a;
+    const a = from + (el.contains(range.startContainer) ? offsetIn(el, range.startContainer, range.startOffset) : 0);
+    const b = from + (el.contains(range.endContainer) ? offsetIn(el, range.endContainer, range.endOffset) : el.textContent.length);
+    if (b <= a) return;
+    const last = out.at(-1);
+    if (last?.n === n) last.b = b; else out.push({n,a,b});
+  }));
   if (out.length) showMenu(out, e.clientX, e.clientY);
 });
 $("text").addEventListener("click", e => {
@@ -1058,7 +1261,7 @@ $("text").addEventListener("click", e => {
 addEventListener("dragover", e => e.preventDefault());
 addEventListener("drop", e => { e.preventDefault(); openFile(e.dataTransfer.files[0]); });
 addEventListener("keydown", e => {
-  if (e.key === "Escape") $("panel").hidden = $("menu").hidden = true;
+  if (e.key === "Escape") { $("panel").hidden = $("menu").hidden = true; glowMenu(false); }
   if (/SELECT|INPUT/.test(e.target.tagName) || e.metaKey || e.ctrlKey) return;
   if (e.code === "Space") { e.preventDefault(); $("play").click(); }
   if (e.code === "PageDown") { e.preventDefault(); turnPage(1); }
@@ -1068,7 +1271,7 @@ addEventListener("keydown", e => {
 });
 addEventListener("beforeunload", () => speechSynthesis.cancel());
 const head = document.querySelector("header");
-$("more").onclick = () => { $("side").classList.remove("show"); $("panel").hidden = true; head.classList.toggle("menu"); };
+$("more").onclick = () => { glowMenu(false); $("side").classList.remove("show"); $("panel").hidden = true; head.classList.toggle("menu"); };
 $("infobtn").onclick = () => { head.classList.remove("menu"); $("side").classList.toggle("show"); };
 $("main").addEventListener("pointerdown", () => { head.classList.remove("menu"); $("side").classList.remove("show"); });
 $("text").addEventListener("pointercancel", () => clearTimeout(timer));
@@ -1084,16 +1287,39 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && pl
 
 function setSpread(on){
   two = on; store.set("two", on); $("text").classList.toggle("two", on); $("spread").textContent = on ? "📄 One page" : "📖 Two pages";
-  document.querySelectorAll(".leaf,.cast").forEach(x => x.remove());
-  if (book && spans[i]) { $("text").querySelectorAll(".open").forEach(x => x.classList.remove("open"));
-    const all = [...$("text").children], at = all.indexOf(spans[i].closest(".sheet"));
-    (on ? all.slice(at - at%2, at - at%2 + 2) : [all[at]]).forEach(x => x.classList.add("open")); follow(); }
+  reflow();
 }
 $("spread").onclick = () => { setSpread(!two); document.querySelector("header").classList.remove("menu"); };
 setSpread(two);
 const readColor = c => { document.body.style.setProperty("--read", c); $("readc").value = c; store.set("readc2", c); };
 readColor(store.get("readc2") || "#5cbcf6");
-$("readc").onchange = e => { readColor(e.target.value); e.target.blur(); };
+$("readc").onchange = e => { readColor(e.target.value); e.target.blur(); glow(); };
+
+/* ---------- glow: each colour is tuned for dark, light and beige ---------- */
+const NEON = {Blue:["#2fb8ff","#0091ff","#0077cc"], Purple:["#a855f7","#8b2cf5","#7a2fd6"], Green:["#22e584","#00c268","#00964f"],
+              Orange:["#ff8a1f","#ff7a00","#e56300"], Pink:["#ff4fa3","#ff2d8f","#d81b72"]};
+function glow(){
+  const b = document.body.classList, theme = ["dark","light","beige"].indexOf($("theme").value);
+  const name = NEON[store.get("aurac")] ? store.get("aurac") : "Blue";
+  b.toggle("aura", !!store.get("aura")); b.toggle("tg", !!store.get("tg"));
+  b.toggle("live", playing || !$("glowbox").hidden);        // the open settings box shows a preview
+  document.body.style.setProperty("--n", NEON[name][Math.max(0,theme)]);
+  $("aurasw").checked = !!store.get("aura"); $("tgsw").checked = !!store.get("tg");
+  for (const d of $("auradots").children) d.setAttribute("aria-pressed", d.title === name);
+  for (const d of $("tgdots").children) d.setAttribute("aria-pressed", d.dataset.c === $("readc").value);
+}
+function dot(box, label, colour, pick){
+  const d = document.createElement("button"); d.title = label; d.setAttribute("aria-label", label); d.dataset.c = colour;
+  d.style.setProperty("--c", colour); d.onclick = () => { pick(); glow(); }; $(box).append(d);
+}
+for (const [name,c] of Object.entries(NEON)) dot("auradots", name, c[0], () => { store.set("aurac", name); store.set("aura", true); });
+for (const o of $("readc").options) dot("tgdots", o.textContent, o.value, () => { readColor(o.value); store.set("tg", true); });
+$("aurasw").onchange = e => { store.set("aura", e.target.checked); glow(); };
+$("tgsw").onchange = e => { store.set("tg", e.target.checked); glow(); };
+const glowMenu = open => { $("glowbox").hidden = !open; $("glowbtn").setAttribute("aria-expanded", open); glow(); };
+$("glowbtn").onclick = () => { const open = $("glowbox").hidden; document.querySelector("header").classList.remove("menu"); $("panel").hidden = true; glowMenu(open); };
+$("theme").addEventListener("change", glow);
+glow();
 
 /* ---------- cover: only a picture found inside the file ---------- */
 function showInfo(){
@@ -1113,6 +1339,32 @@ function arrange(){
   else { foot.insertBefore($("vrow"), $("speedwrap")); foot.insertBefore(sleepBox, $("mark")); foot.append($("credit")); }
 }
 small.addEventListener("change", arrange); arrange();
+/* ---------- a click or tap outside any pop-up closes it ---------- */
+for (const box of [$("shelf"), $("add")]) {
+  const outside = e => { const r = box.getBoundingClientRect();
+    return e.target === box && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  let began = false;                              // a drag that only ends outside does not count
+  box.addEventListener("pointerdown", e => began = outside(e));
+  box.addEventListener("click", e => { if (began && outside(e)) box.close(); });
+}
+let dismissing = false;                           // the tap that closes a pop-up does not also move the reading
+addEventListener("pointerdown", e => {
+  const t = e.target, within = sel => !!t.closest?.(sel);
+  if (within("dialog")) return;
+  dismissing = false;
+  if (!$("menu").hidden && !within("#menu")) { $("menu").hidden = true; getSelection().removeAllRanges(); dismissing = true; }
+  if (!$("glowbox").hidden && !within("#glowbox, #glowbtn")) { glowMenu(false); dismissing = true; }
+  if (!$("panel").hidden && !within("#panel, #bms, #hls, #q")) { $("panel").hidden = true; dismissing = true; }
+  if (head.classList.contains("menu") && !within("header, #panel")) { head.classList.remove("menu"); dismissing = true; }
+  if ($("side").classList.contains("show") && !within("#side, #infobtn")) { $("side").classList.remove("show"); dismissing = true; }
+}, true);
+$("text").addEventListener("click", e => { if (dismissing) { dismissing = false; e.stopImmediatePropagation(); } }, true);
+let wait;
+const later = () => { clearTimeout(wait); wait = setTimeout(reflow, 160); };
+new ResizeObserver(later).observe($("main"));
+new MutationObserver(later).observe(document.body, {attributes:true, attributeFilter:["class"]});   // glow changes the margins
+$("font").addEventListener("change", later);
+document.fonts.addEventListener("loadingdone", () => reflow(true));
 lastBook().then(b => { if (b && !book) show(b); });
 </script>
 </body>
