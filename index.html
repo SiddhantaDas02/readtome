@@ -737,10 +737,13 @@ function curl(page, r, forward, under, reverse){       // the page is cut into s
     parent = strip;
   }
   parts.forEach(p => p.shade.parentElement.style.cssText = "position:absolute;inset:0");
-  const t0 = performance.now(), done = () => { leaf.remove(); shadow.remove(); flat?.remove(); };
+  const done = () => { leaf.remove(); shadow.remove(); flat?.remove(); };
+  let played = 0, last, guard = setTimeout(done, 4000);   // a slow device must not skip the turn
   const frame = now => {
     if (!leaf.isConnected) return;
-    let t = Math.min(1, (now - t0) / 1100); if (!forward) t = 1 - t;
+    if (last !== undefined) played += Math.min(now - last, 50);
+    last = now; if (now !== undefined) { clearTimeout(guard); guard = setTimeout(done, 3000); }
+    let t = Math.min(1, played / 1100); if (!forward) t = 1 - t;
     const e = (1 - Math.cos(Math.PI * t)) / 2, bend = 85 * Math.sin(Math.PI * e);
     let prev = 0, reach = 0;
     parts.forEach((p,k) => {
@@ -752,9 +755,9 @@ function curl(page, r, forward, under, reverse){       // the page is cut into s
     });
     Object.assign(shadow.style, {left:r.left + Math.max(0, reach) + "px", width:r.width*.22 + "px", opacity:Math.sin(Math.PI*e)});
     leaf.style.visibility = !two && e > .97 ? "hidden" : "";
-    if (now - t0 < 1100) requestAnimationFrame(frame); else done();
+    if (played < 1100) requestAnimationFrame(frame); else done();
   };
-  frame(t0); setTimeout(done, 1400);
+  frame();
 }
 function turnPage(d){                        // manual page turn; reading continues from the new page
   if (!book) return;
