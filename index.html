@@ -102,7 +102,7 @@ main{padding-top:10px;padding-bottom:10px}
 #vname{width:200px}#sleep{width:90px}#speedbtn{width:125px}#play{width:110px}#spread{width:130px}
 #status{height:18px;min-height:0;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #shelf{width:min(960px,96vw);height:88dvh;padding:0;border:0;border-radius:18px;background:var(--desk);color:var(--ink);box-shadow:0 20px 60px #0008}
-#shelf::backdrop,#pack::backdrop{background:#000a}
+#shelf::backdrop{background:#000a}
 .top{position:sticky;top:0;z-index:1;display:flex;gap:8px;align-items:center;padding:12px 16px;background:var(--card)}
 .top b{margin-right:auto;font:600 22px Georgia,serif}
 #empty{text-align:center;margin-top:20vh;color:var(--dim)}
@@ -118,7 +118,6 @@ main{padding-top:10px;padding-bottom:10px}
 .line i{display:block;height:3px;background:#5cbcf6}
 .name{font-size:13px;line-height:1.3;max-height:2.6em;overflow:hidden;overflow-wrap:anywhere}
 .bk small{color:var(--dim)}.del{margin-top:4px;font-size:11px;padding:2px 8px;min-height:0;background:none}
-#pack{width:min(440px,92vw);border:0;border-radius:14px;background:var(--card);color:var(--ink)}
 @media(max-width:700px),(max-height:500px){
 header{padding:4px 6px}footer{gap:5px;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
 #title{width:auto;max-width:none}
@@ -167,12 +166,6 @@ main{padding:4px 4px 44px}.sheet{padding:18px 16px 42px}
   <div class="top"><b>My library</b><button id="backup">Back up</button><button id="restore">Restore</button><button id="shelfclose">Close</button></div>
   <p id="empty">Books you open will stand here.</p><div id="books"></div>
   <input id="restorefile" type="file" accept=".json,application/json" hidden>
-</dialog>
-<dialog id="pack" aria-label="Downloadable voices">
-  <p><b>Natural voices</b></p><p>They are made on your device. A computer with a recent graphics chip works best; phones may pause between sentences or be unable to run them.</p>
-  <p><button id="packauto">Download in the app (90–326 MB)</button></p>
-  <p><a href="https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx?download=true">Save model.onnx to Downloads (326 MB)</a>, then <button id="packfile">Load model file</button></p>
-  <button id="packclose">Close</button><input id="modelfile" type="file" accept=".onnx" hidden>
 </dialog>
 <div id="body">
 <div id="stage">
@@ -240,7 +233,7 @@ function sentences(para){
   for (const {segment} of segmenter.segment(para)) {
     let s = (carry + segment).trim(); carry = "";
     if (/\b(Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|Rs|No|Fig)\.$/.test(s)) { carry = s + " "; continue; }
-    while (s.length > 300) {                       // keep chunks within the voice model's limit
+    while (s.length > 300) {                       // keep chunks of a comfortable length
       let cut = Math.max(...[", ","; ",": "," — "].map(m => s.lastIndexOf(m, 300)));
       if (cut < 100) cut = s.lastIndexOf(" ", 300);
       if (cut < 1) cut = 299;
@@ -550,11 +543,11 @@ async function openShelf(){
 }
 $("libbtn").onclick = () => { document.querySelector("header").classList.remove("menu"); openShelf(); };
 $("shelfclose").onclick = () => $("shelf").close();
-$("shelf").onkeydown = $("pack").onkeydown = e => e.stopPropagation();
+$("shelf").onkeydown = e => e.stopPropagation();
 
 /* ---------- backup and restore: highlights, bookmarks, places and settings ---------- */
 $("backup").onclick = async () => {
-  const data = Object.fromEntries(Object.entries(localStorage).filter(([k]) => k !== "gkey" && k !== "pack"));
+  const data = Object.fromEntries(Object.entries(localStorage).filter(([k]) => k !== "gkey"));
   const name = `ReadToMe-backup-${new Date().toISOString().slice(0,10)}.json`;
   const file = new File([JSON.stringify({app:"readtome", data})], name, {type:"application/json"});
   if (isIOS && navigator.canShare?.({files:[file]})) return navigator.share({files:[file]}).catch(() => {});
@@ -568,78 +561,6 @@ $("restorefile").onchange = async e => {
     halt(); for (const [k,v] of Object.entries(j.data)) localStorage.setItem(k, v); location.reload();
   } catch { alert("That is not a Read To Me backup file."); }
 };
-
-/* ---------- downloadable voices (Kokoro), generated on this device ---------- */
-const MODEL = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx";
-const player = new Audio(), made = new Map(), waiting = new Map();
-let unlocked = false, tts, chain = Promise.resolve(), seq = 0;
-const isNV = () => $("vname").value.startsWith("nv:");
-function engine(){
-  if (tts) return tts;
-  const code = `import {KokoroTTS} from "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
-  let model;
-  const load = (full, phone) => model ??= (async () => {
-    const gpu = !phone && !!(await navigator.gpu?.requestAdapter());
-    return KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {dtype: full || gpu ? "fp32" : "q8", device: gpu ? "webgpu" : "wasm",
-      progress_callback: p => p.status === "progress" && p.file.endsWith(".onnx") && postMessage({progress:Math.round(p.progress)})});
-  })();
-  onmessage = async ({data:{id, text, voice, full, phone}}) => {
-    try { const a = await (await load(full, phone)).generate(text, {voice}); postMessage({id, blob:a.toBlob()}); }
-    catch (e) { postMessage({id, error:String(e.message || e)}); }
-  };`;
-  tts = new Worker(URL.createObjectURL(new Blob([code], {type:"text/javascript"})), {type:"module"});
-  tts.onmessage = ({data:d}) => {
-    if (d.progress !== undefined) return status(`Getting the voice ready… ${d.progress}%`);
-    const w = waiting.get(d.id); waiting.delete(d.id); d.error ? w.no(new Error(d.error)) : w.yes(URL.createObjectURL(d.blob));
-  };
-  tts.onerror = () => { waiting.forEach(w => w.no(new Error("the voice could not start"))); waiting.clear(); tts = null; };
-  return tts;
-}
-const ask = text => new Promise((yes, no) => { const id = ++seq; waiting.set(id, {yes, no});
-  engine().postMessage({id, text, voice:$("vname").value.slice(3), full:store.get("pack") === "file", phone:isIOS || /Android/.test(navigator.userAgent)}); });
-function audioFor(n, token){        // made ahead of time, one at a time, and kept for a while
-  const key = [book.key, ch, n, $("vname").value].join("|"), text = sents[n];
-  if (!made.has(key)) {
-    const job = chain.then(async () => { if (token !== run) { made.delete(key); return null; }
-      const urls = []; for (const part of chunks(text)) urls.push(await ask(part)); return urls; });
-    chain = job.catch(() => { made.delete(key); });
-    made.set(key, job);
-    if (made.size > 24) { const [k, old] = made.entries().next().value; made.delete(k); old.then(u => u?.forEach(URL.revokeObjectURL), () => {}); }
-  }
-  return made.get(key);
-}
-async function neuralSpeak(token){
-  try {
-    for (let n = i; token === run && playing; n++) {
-      if (n >= sents.length) {
-        if (ch < book.chapters.length-1) { render(ch+1); return restart(); }
-        stop(); return status("The End. 🎉");
-      }
-      const job = audioFor(n, token);
-      for (let k = n+1; k < Math.min(n+5, sents.length); k++) audioFor(k, token).catch(() => {});
-      if (!made.size) return;
-      status("Preparing the voice…");
-      const urls = await job; if (token !== run) return;
-      status(""); if (n !== i) mark(n);
-      for (const url of urls) {
-        player.src = url; player.playbackRate = SPEEDS[$("speed").value];
-        await new Promise((res, rej) => { player.onended = res; player.onpause = () => token !== run && res(); player.play().catch(rej); });
-        if (token !== run) return;
-      }
-    }
-  } catch (e) { if (token === run) { stop(); status("This voice could not play here (" + e.message + "). Choose another voice."); } }
-}
-function packReady(kind){ store.set("pack", kind); tts?.terminate(); tts = null; made.clear(); waiting.clear(); chain = Promise.resolve();
-  $("pack").close(); status("Voice chosen. Press Play; the first time takes a while."); }
-$("packauto").onclick = () => packReady("auto");
-$("packfile").onclick = () => $("modelfile").click();
-$("modelfile").onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
-  if (!f.name.endsWith(".onnx") || f.size < 3e8) return alert("Choose the full model.onnx file (about 326 MB).");
-  try { status("Loading the model file…"); await (await caches.open("transformers-cache")).put(MODEL, new Response(f, {headers:{"content-length":f.size}})); packReady("file"); }
-  catch { alert("This device could not store the model. Try the automatic download."); }
-};
-$("packclose").onclick = () => $("pack").close();
 
 /* ---------- Word: typed text only, pictures are skipped ---------- */
 async function readDOCX(data){
@@ -877,18 +798,13 @@ function voiceList(){
   return female.length ? female : us.length ? us : all.filter(v => v.lang.startsWith("en"));
 }
 function chosenVoice(){
-  const list = voiceList(), saved = store.get("vname2"), phone = isIOS || /Android/.test(navigator.userAgent);
+  const list = voiceList(), phone = isIOS || /Android/.test(navigator.userAgent);
   const first = phone ? "Samantha" : "Google US English";
-  return list.find(v => v.name === saved) || list.find(v => v.name.startsWith(first)) || list.find(v => v.name.startsWith("Google US English")) || list[0];
+  return list.find(v => v.name.startsWith(first)) || list.find(v => v.name.startsWith("Google US English")) || list[0];
 }
-function fillVoices(){
-  $("vname").replaceChildren(...voiceList().map(v => new Option(v.name.replace(/ - English.*| \(English.*/,""), v.name)));
-  const g = document.createElement("optgroup"); g.label = "Downloadable voices";
-  g.append(new Option("Soothing (natural)", "nv:af_heart"), new Option("Seductive (soft, breathy)", "nv:af_nicole")); $("vname").append(g);
-  const saved = store.get("vname2"), v = chosenVoice();
-  if (!v) $("vname").prepend(new Option("Device voice", ""));
-  if (!v) $("vname").value = "";
-  if (saved?.startsWith("nv:")) $("vname").value = saved; else if (v) $("vname").value = v.name;
+function fillVoices(){          // one voice only, chosen for the device
+  const v = chosenVoice();
+  $("vname").replaceChildren(v ? new Option(v.name.replace(/ - English.*| \(English.*/,""), v.name) : new Option("Device voice", ""));
 }
 function chunks(s){               // short pieces: some online voices stall on long ones
   const out = [];
@@ -931,24 +847,22 @@ function queue(n, token){
 }
 function fill(token){ while (queuedTo < Math.min(i+2, sents.length-1)) queue(++queuedTo, token); }
 function speak(token){
-  if (isNV()) return neuralSpeak(token);
   const go = () => {
     if (token !== run || !playing) return;
     queuedTo = i-1; lastEvent = Date.now(); idle = 0; status(""); fill(token);
   };
   isIOS ? go() : setTimeout(go, 80);       // iPhone must start inside the tap; Chrome on Mac needs a short pause
 }
-function halt(){ run++; live = []; synth.cancel(); player.pause(); }
+function halt(){ run++; live = []; synth.cancel(); }
 function restart(){ halt(); if (playing) speak(run); }
 let lock;
 const awake = () => navigator.wakeLock?.request("screen").then(l => lock = l).catch(() => {});
 function play(){ if (!book) return $("file").click(); playing = true; awake(); $("play").textContent = "⏸ Pause";
-  if (isNV() && !unlocked) { unlocked = true; player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA="; player.play().catch(() => {}); }
   restart(); }
 function stop(){ lock?.release().catch(() => {}); playing = false; halt(); $("play").textContent = "▶ Play"; status(""); }
 function jump(n){ if (!book || n < 0 || n >= sents.length) return; halt(); mark(n); if (playing) speak(run); }
 setInterval(() => {                         // restart if the browser silently stalls
-  if (!playing || document.hidden || isNV()) return;
+  if (!playing || document.hidden) return;
   idle = synth.speaking || synth.pending ? 0 : idle + 1;
   if (idle >= 3 || Date.now() - lastEvent > 30000) { idle = 0; lastEvent = Date.now(); restart(); }
 }, 1000);
@@ -974,14 +888,6 @@ const speedMenu = open => { $("speedbox").hidden = !open; $("speedbtn").setAttri
 $("speedbtn").onclick = () => speedMenu($("speedbox").hidden);
 addEventListener("pointerdown", e => { if (!e.target.closest("#speedwrap")) speedMenu(false); });
 $("speed").onchange = e => { store.set("speedStep", +e.target.value); e.target.blur(); if (playing) restart(); };
-$("vname").onchange = e => {
-  const v = e.target.value; e.target.blur(); halt();
-  if (v.startsWith("nv:")) { if (location.protocol === "file:") { fillVoices(); return alert("Downloadable voices work from your web address, not from a file opened on the computer."); }
-    store.set("vname2", v); if (!store.get("pack")) { stop(); $("pack").showModal(); } else if (playing) play(); return; }
-  store.set("vname2", v);
-  if (playing) return restart();
-  const u = utter("This is how I will read your book."); live.push(u); synth.speak(u);
-};
 synth.onvoiceschanged = fillVoices; fillVoices();
 $("sleep").onchange = e => { clearTimeout(sleepTimer); const m = +e.target.value; e.target.blur();
   if (m) sleepTimer = setTimeout(() => { stop(); $("sleep").value = "0"; status("Sleep timer ended. Good night."); }, m*60000); };
@@ -1171,7 +1077,7 @@ $("main").addEventListener("touchend", e => {            // swipe to turn the pa
   const dx = e.changedTouches[0].clientX - touch.clientX, dy = e.changedTouches[0].clientY - touch.clientY;
   if (Math.abs(dx) > 60 && Math.abs(dy) < 45) { held = true; turnPage(dx < 0 ? 1 : -1); setTimeout(() => held = false, 300); }
 });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && playing) { awake(); if (!isNV()) restart(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && playing) { awake(); restart(); } });
 
 function setSpread(on){
   two = on; store.set("two", on); $("text").classList.toggle("two", on); $("spread").textContent = on ? "📄 One page" : "📖 Two pages";
