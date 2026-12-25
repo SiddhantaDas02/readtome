@@ -5,6 +5,7 @@
 <!-- Read To Me. Created by Siddhanta Das. Copyright © 2026 Siddhanta Das. All rights reserved. -->
 <meta charset="utf-8">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#f2f2f2">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Read To Me</title>
@@ -138,11 +139,11 @@ main{padding:4px 4px 44px}.sheet{padding:16px 16px 30px}
 /* ---------- optional glow: underglow behind the page and glowing text, both off until switched on ---------- */
 body{--n:#2fb8ff}
 body.aura #text .sheet.open::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
-  filter:opacity(0);transition:filter 2.4s ease;will-change:transform,opacity;animation:breathe 11s ease-in-out infinite;
+  filter:opacity(0);transition:filter 2.4s ease;will-change:opacity;animation:breathe 11s ease-in-out infinite;
   box-shadow:0 0 0 1.5px var(--n),0 0 16px 5px var(--n),0 0 40px 12px color-mix(in srgb,var(--n) 85%,transparent),0 8px 70px 18px color-mix(in srgb,var(--n) 55%,transparent)}
 body.aura.live #text .sheet.open::before{filter:opacity(1)}
 body.aura:not(.dark) #text .sheet.open::before{box-shadow:0 0 0 2px var(--n),0 0 16px 6px var(--n),0 0 40px 12px color-mix(in srgb,var(--n) 70%,transparent),0 8px 60px 14px color-mix(in srgb,var(--n) 40%,transparent)}
-@keyframes breathe{0%,100%{opacity:.5;transform:translate(-2px,1px) scale(.998)}30%{opacity:.82}50%{opacity:1;transform:translate(2px,-1px) scale(1.005)}72%{opacity:.7}}
+@keyframes breathe{0%,100%{opacity:.5}30%{opacity:.82}50%{opacity:1}72%{opacity:.7}}
 body.aura main{padding-top:20px;padding-bottom:20px}
 @media(max-width:700px),(max-height:500px){body.aura main{padding:12px 12px 48px}
   body.aura #text .sheet.open::before{box-shadow:0 0 0 1.5px var(--n),0 0 12px 5px var(--n),0 0 24px 9px color-mix(in srgb,var(--n) 70%,transparent)}
@@ -244,9 +245,8 @@ body.aura:not(.live) #text .sheet.open::before{animation-play-state:paused}
 button,select,input,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 /* ---------- background patterns ---------- */
 #stage{overflow:hidden}
-#wall{position:absolute;pointer-events:none;z-index:0;opacity:.85}
-body.beige #wall{opacity:.8}
-body.dark #wall{opacity:.11}
+#wall{position:absolute;pointer-events:none;z-index:0}   /* full strength, the same in every mode */
+body #wall.live canvas{display:block}
 #wallbox{right:12px;top:58px;width:min(360px,94vw);max-height:min(70dvh,560px);overflow:auto;padding:14px}
 #walls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 #walls button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px 4px;font-size:12px;min-height:0}
@@ -303,6 +303,72 @@ body.dark .leaf.turn .back i{background:linear-gradient(90deg,#0004,#ffffff1c 28
 #closed.closing .book3,#closed.closing .lid{transition-duration:1.25s}
 #closed.closing .book3{transition:transform 1.25s cubic-bezier(.6,0,.25,1),opacity .4s ease}
 #closed.closing.snap .book3,#closed.closing.snap .lid{transition:none}
+/* ---------- bottom bar: the credit sits close under the buttons; messages borrow its line ---------- */
+footer{position:relative;row-gap:6px}
+footer #mini{line-height:14px}
+footer #status{position:absolute;left:0;right:0;bottom:4px;height:15px;line-height:15px;background:var(--card);padding:0 8px;z-index:1}
+footer #status:empty{visibility:hidden}
+footer #credit{line-height:15px}
+@media(max-width:700px),(max-height:500px){footer #status{bottom:calc(3px + env(safe-area-inset-bottom));height:14px;line-height:14px}}
+/* ---------- volume ---------- */
+#vol{width:100px;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--hi)}
+#volv{width:38px;font-size:12px}
+.opts #vol{flex:1;width:auto}
+/* ---------- focus reading ---------- */
+@media(min-width:701px) and (max-width:1360px){#pure .pl{display:none}}
+body.pure>header,body.pure>footer,body.pure #side,body.pure .turner,body.pure #ribbons,body.pure #wall,body.pure #speedbox{display:none!important}
+body.pure .sheet::after{content:""}
+#purex{display:none;position:fixed;z-index:7;top:calc(10px + env(safe-area-inset-top));right:12px;width:40px;height:40px;border-radius:50%;padding:0;opacity:0;pointer-events:none;transition:opacity .5s}
+body.pure #purex{display:block}
+body.pure.peek #purex{opacity:.7;pointer-events:auto}
+body.pure:not(.peek) main,body.pure:not(.peek) #text span{cursor:none}
+body.pure main{padding-top:max(24px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom))}
+/* ---------- glowing text in light and beige: the paragraph being read turns white, the sentence being read is highlighted ---------- */
+body.tg:not(.dark){--edge:color-mix(in srgb,var(--read) 55%,#021a2e)}
+/* an invisible edge is always there, so it can fade in and out instead of appearing */
+span[data-n]{-webkit-text-stroke-color:transparent}       /* never black, even in the instant glowing text is switched on */
+body.tg:not(.dark) :is(#text,.leaf) span[data-n]{-webkit-text-stroke:.11em transparent;paint-order:stroke fill;transition:color 1.8s cubic-bezier(.4,0,.3,1),-webkit-text-stroke-color 1.8s cubic-bezier(.4,0,.3,1),text-shadow 1.8s ease,background-color 1.2s}
+body.tg.live:not(.dark) :is(#text,.leaf) p.para span[data-n]{color:#fff;-webkit-text-stroke-color:var(--edge);text-shadow:0 0 0 transparent;transition-delay:var(--d,0s)}
+body.tg.live:not(.dark) :is(#text,.leaf) p.para span[data-n].on{color:color-mix(in srgb,var(--read) 86%,#000);background:none;-webkit-text-stroke-color:transparent;text-shadow:0 0 .18em color-mix(in srgb,var(--read) 55%,transparent);transition-duration:1.3s;transition-delay:0s}
+@media(prefers-reduced-motion:reduce){body.tg:not(.dark) :is(#text,.leaf) span[data-n]{transition:none}}
+/* ---------- the printed page: a clear foot margin with the page number in it ---------- */
+.sheet{padding-bottom:54px}
+.sheet::after{bottom:17px;font:12px Georgia,serif;letter-spacing:.06em}
+#text p,.leaf p{overflow-wrap:break-word}
+@media(max-width:700px),(max-height:500px){.sheet{padding-bottom:42px}.sheet::after{bottom:13px;font-size:11px}}
+@media(max-width:700px){#text.two .sheet,.leaf.two .sheet{padding-bottom:42px}}
+/* ---------- glass pages: brushed, frosted paper that lets the background glow through ---------- */
+body.glass #text .sheet.open{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8 .12' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),linear-gradient(135deg,color-mix(in srgb,var(--bg) var(--g1),transparent),color-mix(in srgb,var(--bg) var(--g2),transparent) 45%,color-mix(in srgb,var(--bg) var(--g3),transparent));
+  -webkit-backdrop-filter:blur(10px) saturate(1.6);backdrop-filter:blur(10px) saturate(1.6);box-shadow:inset 0 0 0 1px #ffffff73,inset 0 1px 0 #ffffffb0,inset 14px 0 18px -16px #0005,0 10px 38px #0003}
+body.glass #text.two .sheet.open:nth-child(odd){box-shadow:inset 0 0 0 1px #ffffff73,inset -18px 0 22px -18px #0006,0 10px 38px #0003}
+body.glass #text.two .sheet.open:nth-child(even){box-shadow:inset 0 0 0 1px #ffffff73,inset 18px 0 22px -18px #0006,0 10px 38px #0003}
+body.glass .leaf .sheet{background:color-mix(in srgb,var(--bg) 86%,transparent)}
+body.glass.dark #text .sheet p{text-shadow:0 0 7px var(--bg),0 0 3px var(--bg)}
+body.glass.dark #text .sheet.open{box-shadow:inset 0 0 0 1px #ffffff26,inset 0 1px 0 #ffffff40,0 10px 38px #0007}
+/* ---------- glass stays readable over the brightest and the darkest backgrounds ---------- */
+body{--g1:76%;--g2:64%;--g3:72%}
+body.dark{--g1:86%;--g2:78%;--g3:84%}
+body.glass #text .sheet.open{--dim:color-mix(in srgb,var(--ink) 78%,var(--bg))}
+/* ---------- the message under the closed book, readable on any background ---------- */
+body.walled #covmsg:not(:empty){background:var(--card);color:var(--ink);padding:5px 14px;border-radius:20px;min-height:0}
+/* ---------- notches and rounded corners, in both orientations ---------- */
+header{padding-top:calc(5px + env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+#body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+footer{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+@media(max-width:700px),(max-height:500px){
+header{padding-top:calc(4px + env(safe-area-inset-top));padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right))}
+footer{padding-left:max(4px,env(safe-area-inset-left));padding-right:max(4px,env(safe-area-inset-right))}
+#side{top:calc(52px + env(safe-area-inset-top))}
+#panel,#glowbox,#wallbox{top:calc(56px + env(safe-area-inset-top))}
+}
+/* ---------- smaller laptop windows keep the menu to two rows ---------- */
+@media(min-width:701px) and (max-width:1399px) and (min-height:501px){#fname{width:6vw}header #chapter{width:150px}#q{width:150px}header .opts button,header .opts select{padding-left:8px;padding-right:8px}}
+/* ---------- glass pages, two open: each page glows outwards only, never across the middle ---------- */
+body.glass.aura #text.two .sheet.open:nth-child(odd)::before{clip-path:inset(-130px 0 -130px -130px)}
+body.glass.aura #text.two .sheet.open:nth-child(even)::before{clip-path:inset(-130px -130px -130px 0)}
+/* ---------- colours off: a pale shade in light and beige (dark mode keeps its depth) ---------- */
+body:not(.dark) #wall.mono{opacity:.18}
+body:not(.dark) #walls.mono i{opacity:.4}
 </style>
 </head>
 <body>
@@ -328,6 +394,7 @@ body.dark .leaf.turn .back i{background:linear-gradient(90deg,#0004,#ffffff1c 28
   <button id="glowbtn" aria-expanded="false">✨ Glow</button>
   <button id="wallbtn" aria-expanded="false">🖼️ Background</button>
   <button id="full">⛶ Full screen</button>
+  <button id="pure" title="Only the book. Space plays or pauses, left and right turn pages, up and down change sentence, Esc brings the menus back">🧘<span class="pl"> Focus</span></button>
   <label>Reading highlight <select id="readc">
     <option value="#5cbcf6">Light sky blue</option><option value="#e8862e">Warm orange</option><option value="#22a86b">Mint green</option>
     <option value="#8a6ae0">Lavender</option><option value="#e0568c">Rose pink</option></select></label>
@@ -367,6 +434,7 @@ body.dark .leaf.turn .back i{background:linear-gradient(90deg,#0004,#ffffff1c 28
   </div>
 </aside>
 </div>
+<button id="purex" aria-label="Show the menus again">✕</button>
 <div id="panel" class="pop" hidden></div>
 <div id="glowbox" class="pop" hidden>
   <label class="gl">Page underglow <input id="aurasw" class="sw" type="checkbox" role="switch"></label>
@@ -376,6 +444,8 @@ body.dark .leaf.turn .back i{background:linear-gradient(90deg,#0004,#ffffff1c 28
   <small>The glow comes on while reading and fades when you pause.</small>
 </div>
 <div id="wallbox" class="pop" hidden>
+  <label class="gl">Glass pages <input id="glass" class="sw" type="checkbox" role="switch"></label>
+  <label class="gl">Colours <input id="wallcolor" class="sw" type="checkbox" role="switch"></label>
   <label class="gl">Slow movement <input id="wallmove" class="sw" type="checkbox" role="switch"></label>
   <div id="walls" role="group" aria-label="Background pattern"></div>
 </div>
@@ -392,6 +462,7 @@ body.dark .leaf.turn .back i{background:linear-gradient(90deg,#0004,#ffffff1c 28
       <span id="ticks"><i>0.75</i><i>0.90</i><i>1</i><i>1.10</i><i>1.25</i><i>1.5</i></span>
     </span>
   </span>
+  <label id="volrow">Volume <input id="vol" type="range" min="0" max="100" step="5" value="100"><span id="volv">100%</span></label>
   <label>Sleep <select id="sleep"><option value="0">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
   <button id="mark">🔖 Bookmark</button>
   <div id="mini"></div>
@@ -421,7 +492,7 @@ body.dark .leaf.turn .back i{background:linear-gradient(90deg,#0004,#ffffff1c 28
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/";
 const SPEEDS = [.75,.9,1,1.1,1.25,1.5];
 // one soothing young adult American female voice
 const STYLE = {rate:.95, pitch:1.05, like:["Google US English"]};
@@ -431,7 +502,9 @@ let book = null;              // {key,title,chapters:[{name,paras:[[sentence]]}]
 let ch = 0, i = 0, sents = [], spans = [], playing = false, run = 0, sleepTimer;
 const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},
                set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-const status = t => $("status").textContent = t;
+let statusTimer;
+const status = t => { $("status").textContent = t; clearTimeout(statusTimer);
+  if (/^(Ready|Translated|Sleep timer)/.test(t)) statusTimer = setTimeout(() => $("status").textContent = "", 5000); };
 
 /* ---------- text preparation ---------- */
 const segmenter = new Intl.Segmenter("en", {granularity:"sentence"});
@@ -1041,9 +1114,9 @@ function paginate2(chapter){          // fill a hidden page until it is full, th
     if (left > room*.35) { fit(left); continue; }
     im.remove(); flush(); pg = at; fit(room*.8); box.append(im);
   } };
-  for (const para of chapter.paras) {
+  for (const [k,para] of chapter.paras.entries()) {
     pictures(para.imgs, para.pg);
-    let p = document.createElement("p");
+    let p = document.createElement("p"); p.dataset.p = k;
     for (const s of para.s) {
       const n = sents.length; sents.push(s); spans.push([]);
       let a = 0;
@@ -1052,6 +1125,15 @@ function paginate2(chapter){          // fill a hidden page until it is full, th
         if (!p.isConnected) box.append(p);
         pg ??= para.pg; p.append(el, " ");
         if (!full()) { spans[n].push(el); break; }
+        // near the foot of a page, a new sentence starts on the next page instead of being cut in two
+        if (!a) {
+          const space = el.nextSibling; el.remove(); space.remove();
+          if (!p.childNodes.length) p.remove();
+          const last = box.lastElementChild;
+          if (last && bottom - (last.offsetTop + last.offsetHeight) <= room*.18) { flush(); p = document.createElement("p"); p.dataset.p = k; continue; }
+          if (!p.isConnected) box.append(p);
+          p.append(el, space);
+        }
         // find how many whole words still fit on this page
         const cuts = [...s.slice(a).matchAll(/\s+/g)].map(m => m.index + m[0].length);
         let lo = 0, hi = cuts.length - 1, best = 0;
@@ -1060,7 +1142,7 @@ function paginate2(chapter){          // fill a hidden page until it is full, th
         if (best) { el.textContent = s.slice(a, a+best); spans[n].push(el); a += best; }
         else { el.nextSibling.remove(); el.remove(); }
         if (!p.childNodes.length) p.remove();
-        flush(); p = document.createElement("p");
+        flush(); p = document.createElement("p"); p.dataset.p = k;
       }
     }
     pictures(para.after, para.pg);
@@ -1077,24 +1159,44 @@ function render(c, at=0){
   if (sheets.length % 2) { const b = document.createElement("div"); b.className = "sheet blank"; sheets.push(b); }
   $("text").replaceChildren(...sheets); $("chapter").value = ch; $("main").scrollTop = 0;
   mark(Math.max(0, Math.min(at, sents.length-1)));
+  heal();
 }
+const fits = () => [...$("text").querySelectorAll(".sheet.open")].every(s => { const x = s.lastElementChild;
+  return !x || x.offsetTop + x.offsetHeight <= s.clientHeight - parseFloat(getComputedStyle(s).paddingBottom) + 2; });
+let healed = "", healTimer;
+const heal = () => { clearTimeout(healTimer); healTimer = setTimeout(() => {   // a page found too full is laid out again, once
+  if (book && !fits() && healed !== laidOut) { healed = laidOut; reflow(true); } }, 600); };
 function reflow(force){               // the window, font or layout changed: cut the pages again
   if (!book || !spans.length || (pageSize() === laidOut && !force)) return;
   document.querySelectorAll(".leaf,.cast").forEach(x => x.remove());
   $("text").replaceChildren(); render(ch, i);
 }
+function lightParagraph(wait){            // the paragraph being read, on every page it touches
+  const now = spans[i]?.[0]?.closest("p")?.dataset.p;
+  const all = [...$("text").querySelectorAll("p[data-p]")];
+  const fresh = all.filter(p => p.dataset.p === now && !p.classList.contains("para"));
+  const parts = fresh.flatMap(p => [...p.children]), total = parts.reduce((n,x) => n + x.textContent.length, 0);
+  let before = 0;                     // the words turn white from the first line to the last
+  for (const x of parts) { x.style.setProperty("--d", (wait + before / total * .9).toFixed(2) + "s"); before += x.textContent.length; }
+  for (const p of all) p.classList.toggle("para", p.dataset.p === now);
+  if (parts.length) setTimeout(() => parts.forEach(x => x.style.removeProperty("--d")), (wait + 2.8) * 1000);
+}
 function mark(n, sheet){
   spans[i]?.forEach(el => el.classList.remove("on")); i = n; spans[i]?.forEach(el => el.classList.add("on"));
-  turnTo(sheet || spans[i]?.[0]?.closest(".sheet"));
+  const to = sheet || spans[i]?.[0]?.closest(".sheet"), turning = !!to && !to.classList.contains("open");
+  turnTo(to);
+  $("text").offsetWidth;                  // let the page take its place first
+  lightParagraph(turning ? 1.1 : 0);      // after a page turn, wait for the leaf to settle
   store.set(book.key, [ch,i]);
   stats();
 }
 let total = 0, paraTotal = 0, shownPage = 0;
-let two = store.get("two2") ?? !matchMedia("(max-width:700px),(max-height:500px)").matches, carried = [];
+let two = store.get("two2") ?? (!matchMedia("(max-width:700px),(max-height:500px)").matches && innerWidth > innerHeight), carried = [];
 const rect = el => { const r = el.getBoundingClientRect(), st = $("stage").getBoundingClientRect(); return {left:r.left-st.left, top:r.top-st.top, width:r.width, height:r.height}; };
 const snap = () => [...$("text").querySelectorAll(".sheet.open")].map((el,k) => {
   const node = el.cloneNode(true); node.classList.add(k ? "rp" : "lp"); return {node, r:rect(el)}; });
 function turnTo(sheet){
+  heal();
   requestAnimationFrame(() => ribbons());                      // show the page or the open spread, with a paper page-turn
   if (!sheet || sheet.classList.contains("open")) { carried = []; return; }
   const all = [...$("text").children], at = all.indexOf(sheet), show = two ? all.slice(at - at%2, at - at%2 + 2) : [sheet];
@@ -1172,7 +1274,7 @@ function stats(){
 }
 
 /* ---------- playback: the next sentences are queued in advance, so there are no gaps ---------- */
-const synth = speechSynthesis;
+const synth = window.speechSynthesis || {getVoices:() => [], speak(){}, cancel(){}};
 let queuedTo = -1, live = [], lastEvent = 0, idle = 0;
 const FEMALE = /^(Google US English|Ava|Allison|Zoe|Susan|Joelle|Noelle|Microsoft (Ava|Emma|Jenny|Aria|Michelle)(Multilingual)?)\b/;
 function voiceList(){
@@ -1203,7 +1305,7 @@ function chunks(s){               // short pieces: some online voices stall on l
 function utter(text){
   const u = new SpeechSynthesisUtterance(text), v = chosenVoice();
   if (v) { u.voice = v; u.lang = v.lang; }
-  u.rate = STYLE.rate * SPEEDS[$("speed").value]; u.pitch = STYLE.pitch;
+  u.volume = $("vol").value / 100; u.rate = STYLE.rate * SPEEDS[$("speed").value]; u.pitch = STYLE.pitch;
   return u;
 }
 function queue(n, token){
@@ -1249,7 +1351,7 @@ function halt(){ run++; live = []; synth.cancel(); }
 function restart(){ halt(); if (playing) speak(run); }
 let lock;
 const awake = () => navigator.wakeLock?.request("screen").then(l => lock = l).catch(() => {});
-function play(){ if (!book) return $("file").click(); playing = true; glow(); awake(); $("play").textContent = "⏸ Pause";
+function play(){ if (!book) return $("file").click(); if (!window.speechSynthesis) return status("This browser cannot read aloud. Open the app in Chrome or Safari."); playing = true; glow(); awake(); $("play").textContent = "⏸ Pause";
   restart(); }
 function stop(){ lock?.release().catch(() => {}); playing = false; glow(); halt(); $("play").textContent = "▶ Play"; status(""); }
 function jump(n){ if (!book || n < 0 || n >= sents.length) return; halt(); mark(n); if (playing) speak(run); }
@@ -1281,6 +1383,10 @@ $("speedbtn").onclick = () => speedMenu($("speedbox").hidden);
 addEventListener("pointerdown", e => { if (!e.target.closest("#speedwrap")) speedMenu(false); });
 $("speed").onchange = e => { store.set("speedStep", +e.target.value); e.target.blur(); if (playing) restart(); };
 synth.onvoiceschanged = fillVoices; fillVoices();
+const showVol = () => $("volv").textContent = $("vol").value + "%";
+$("vol").value = store.get("volume") ?? 100; showVol();
+$("vol").oninput = showVol;
+$("vol").onchange = e => { store.set("volume", +e.target.value); e.target.blur(); if (playing) restart(); };
 $("sleep").onchange = e => { clearTimeout(sleepTimer); const m = +e.target.value; e.target.blur();
   if (m) sleepTimer = setTimeout(() => { stop(); $("sleep").value = "0"; status("Sleep timer ended. Good night."); }, m*60000); };
 let size = store.get("size") || 20;
@@ -1304,7 +1410,7 @@ function setFont(){
   const f = $("font").value;
   document.body.style.setProperty("--ff", f === "Original" ? "BookFont, serif" : `"${f}", serif`);
   for (const old of [...document.fonts]) if (old.family.includes("BookFont")) document.fonts.delete(old);
-  if (book?.font) new FontFace("BookFont", book.font.slice(0)).load().then(x => document.fonts.add(x)).catch(() => {});
+  if (book?.font) new FontFace("BookFont", book.font.slice(0)).load().then(x => { document.fonts.add(x); reflow(true); }).catch(() => {});   // its letters have other widths: cut the pages again
 }
 $("font").onchange = e => { store.set("font", e.target.value); setFont(); e.target.blur(); };
 setFont();
@@ -1456,12 +1562,17 @@ addEventListener("keydown", e => {
   if (e.key === "Escape") { $("panel").hidden = $("menu").hidden = true; glowMenu(false); }
   if (/SELECT|INPUT/.test(e.target.tagName) || e.metaKey || e.ctrlKey) return;
   if (e.code === "Space") { e.preventDefault(); $("play").click(); }
+  if (document.body.classList.contains("pure") && e.code.startsWith("Arrow")) {     // focus mode: sideways turns pages, up and down move by sentence
+    e.preventDefault();
+    if (e.code === "ArrowLeft") turnPage(-1); else if (e.code === "ArrowRight") turnPage(1); else jump(e.code === "ArrowUp" ? i-1 : i+1);
+    return;
+  }
   if (e.code === "PageDown") { e.preventDefault(); turnPage(1); }
   if (e.code === "PageUp") { e.preventDefault(); turnPage(-1); }
   if (e.code === "ArrowRight") $("next").click();
   if (e.code === "ArrowLeft") $("prev").click();
 });
-addEventListener("beforeunload", () => speechSynthesis.cancel());
+addEventListener("beforeunload", () => synth.cancel());
 const head = document.querySelector("header");
 $("more").onclick = () => { $("wallbox").hidden = true; glowMenu(false); $("side").classList.remove("show"); $("panel").hidden = true; head.classList.toggle("menu"); };
 $("infobtn").onclick = () => { head.classList.remove("menu"); $("side").classList.toggle("show"); };
@@ -1510,6 +1621,7 @@ $("aurasw").onchange = e => { store.set("aura", e.target.checked); glow(); };
 $("tgsw").onchange = e => { store.set("tg", e.target.checked); glow(); };
 const glowMenu = open => { $("glowbox").hidden = !open; $("glowbtn").setAttribute("aria-expanded", open); glow(); };
 $("glowbtn").onclick = () => { const open = $("glowbox").hidden; document.querySelector("header").classList.remove("menu"); $("panel").hidden = true; glowMenu(open); };
+store.set("tg", false);
 glow();
 
 /* ---------- cover: only a picture found inside the file ---------- */
@@ -1526,8 +1638,8 @@ if (location.protocol === "https:") {
 const small = matchMedia("(max-width:700px),(max-height:500px)"), sleepBox = $("sleep").parentElement;
 function arrange(){
   const foot = document.querySelector("footer");
-  if (small.matches) document.querySelector(".opts").append($("vrow"), sleepBox, $("credit"));
-  else { foot.insertBefore($("vrow"), $("speedwrap")); foot.insertBefore(sleepBox, $("mark")); foot.append($("credit")); }
+  if (small.matches) document.querySelector(".opts").append($("vrow"), $("volrow"), sleepBox, $("credit"));
+  else { foot.insertBefore($("vrow"), $("speedwrap")); foot.insertBefore($("volrow"), $("mark")); foot.insertBefore(sleepBox, $("mark")); foot.append($("credit")); }
 }
 small.addEventListener("change", arrange); arrange();
 /* ---------- a click or tap outside any pop-up closes it ---------- */
@@ -1557,6 +1669,24 @@ new ResizeObserver(later).observe($("main"));
 new MutationObserver(later).observe(document.body, {attributes:true, attributeFilter:["class"]});   // glow changes the margins
 $("font").addEventListener("change", later);
 document.fonts.addEventListener("loadingdone", () => reflow(true));
+/* ---------- focus reading: only the book, its glow and the reading ---------- */
+let peekTimer;
+const peek = () => { document.body.classList.add("peek"); clearTimeout(peekTimer); peekTimer = setTimeout(() => document.body.classList.remove("peek"), 2500); };
+function pure(on){
+  if (on && !book) return;
+  head.classList.remove("menu"); $("side").classList.remove("show"); speedMenu(false); glowMenu(false);
+  $("panel").hidden = $("menu").hidden = $("wallbox").hidden = true; document.activeElement?.blur();
+  document.body.classList.toggle("pure", on); if (on) peek();
+}
+$("pure").onclick = () => pure(true);
+$("purex").onclick = () => pure(false);
+addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("pure")) pure(false); });
+addEventListener("pointermove", e => { if (e.pointerType === "mouse" && document.body.classList.contains("pure")) peek(); });
+$("main").addEventListener("click", e => {        // on a touch screen there is no space bar: a tap plays or pauses
+  if (!document.body.classList.contains("pure") || !matchMedia("(pointer:coarse)").matches) return;
+  e.stopImmediatePropagation(); peek();
+  if (dismissing) dismissing = false; else if (!held) $("play").click();
+}, true);
 /* ---------- full screen: a real one on computers; iPhone only allows it from the Home Screen ---------- */
 const root = document.documentElement, enter = root.requestFullscreen || root.webkitRequestFullscreen;
 const installed = navigator.standalone || matchMedia("(display-mode:standalone),(display-mode:fullscreen)").matches;
@@ -1675,7 +1805,7 @@ const ui = {
       .flatMap(e => getComputedStyle(e).display === "contents" ? [...e.children] : [e]).filter(e => e.offsetWidth && e.offsetHeight > 2);
     const top = all.length ? Math.min(...all.map(e => e.offsetTop)) : 0, row1 = all.filter(e => e.offsetTop < top + 28);
     const small = matchMedia("(max-width:700px),(max-height:500px)").matches;
-    return {foot:[document.querySelector("footer")], row1, row2:all.filter(e => !row1.includes(e)), side: small ? [] : [$("side")]};
+    return {head:[document.querySelector("header")], foot:[document.querySelector("footer")], row1, row2:all.filter(e => !row1.includes(e)), side: small ? [] : [$("side")]};
   },
   play(back){
     this.reset(); if (calm) return Promise.resolve();
@@ -1685,6 +1815,7 @@ const ui = {
       const frames = [{translate:from, opacity:0}, {translate:"0 0", opacity:1}];
       this.running.push(e.animate(back ? frames.reverse() : frames, {delay: back ? delay*.3 : delay, duration: back ? duration*.45 : duration, easing:"cubic-bezier(.22,.8,.24,1)", fill:"both"}));
     });
+    go(p.head, "0 -100%", back ? 1400 : 250, 1100);     // the strip arrives with the bottom bar, then its rows
     go(p.foot, "0 110%", 250, 1100);
     go(p.row1, "0 -48px", 750, 950);
     go(p.row2, "0 -44px", 1350, 950);        // slides out from under the first row
@@ -1792,51 +1923,292 @@ const LEAF2 = `<path d="M0-18C14-9 12 9 0 18C-12 9-14-9 0-18Z" fill-opacity=".8"
 const SPINES = (x, y, list) => list.map(([w,h,lean=0]) => { const g = `<g transform="translate(${x} ${y}) rotate(${lean})"><rect x="0" y="${-h}" width="${w}" height="${h}" rx="2" fill-opacity=".55"/><path d="M2 ${-h+7}H${w-2}M2-8H${w-2}" fill="none"/></g>`; x += w + (lean ? 9 : 3); return g; }).join("");
 const SHELF = y => `<rect x="0" y="${y}" width="260" height="4"/>`;
 /* name: [tile width, tile height, drawing, sideways drift, downward drift, seconds for one tile] */
+const DEER = `<path d="M-14 2V18M-8 4 -5 18M9 3 6 18M14 2 20 17" stroke="#c98a55" stroke-width="3" fill="none"/><ellipse rx="18" ry="9" fill="#d9a066" stroke="none"/><path d="M12-2 21-17" stroke="#d9a066" stroke-width="7"/><ellipse cx="24" cy="-18" rx="8" ry="6" fill="#d9a066" stroke="none"/><path d="M20-23 15-36 9-38M15-30 20-37M23-23 26-37 33-40M25-31 19-39" stroke="#ffe0b0" fill="none"/><circle cx="32" cy="-17" r="3" fill="#ff4040" stroke="none"/>`;
+const SLEIGH = `<path d="M-22-14Q-24 6-8 8H14Q24 6 24-6L14-2H-6Q-8-16-22-14Z" fill="#ffd24a" stroke="none"/><path d="M-24 15H18Q30 15 28 4M-14 8V15M10 8V15" stroke="#fff" fill="none"/><circle cx="2" cy="-9" r="7" fill="#ff5a5a" stroke="#fff"/>`;
+const CAP = `<path d="M-15 8Q-9-18 17-9L9-7 15 8Z" fill="#ff5757" stroke="#fff"/><rect x="-19" y="7" width="38" height="8" rx="4" fill="#fff" stroke="none"/><circle cx="19" cy="-9" r="5" fill="#fff" stroke="none"/>`;
+const GIFT = (box,band) => `<rect x="-15" y="-8" width="30" height="24" rx="2" fill="${box}" stroke="none"/><path d="M0-8V16M-15 1H15M0-8C-14-22-16-6 0-8C16-6 14-22 0-8" stroke="${band}" stroke-width="3" fill="none"/>`;
 const WALLS = {
   "Plain": null,
+  "Fireworks": 1,
+  "Illusion": 1,
   "Snowfall": [240,240, pput(FLAKE,40,36)+pput(FLAKE,170,90,1.5,20)+pput(FLAKE,90,170,.8)+pput(FLAKE,212,206,.6)+pdot(110,40,3)+pdot(20,120,2)+pdot(140,150,2.5)+pdot(200,20,2)+pdot(60,220,3)+pdot(228,140,2), 0,1, 26],
-  "Christmas": [260,260, pput(TREE,45,48,1.3)+pput(BAUBLE,175,60,1.2)+pput(CANE,75,180,1.1,18)+pput(STAR,200,185,1.5)+pput(FLAKE,125,115,.9)+pdot(235,120,2.5)+pdot(20,120,2)+pdot(140,230,2.5)+pdot(110,20,2), 1,1, 45],
-  "Dots": [28,28, pdot(14,14,2.2), 1,1, 9],
-  "Polka": [80,80, pdot(20,20,9)+pdot(60,60,9), 1,1, 22],
-  "Grid": [44,44, ppath("M0 0H44M0 0V44", true), 1,1, 16],
-  "Pinstripes": [24,24, ppath("M-6 30 30-6M-6 6 6-6M18 30 30 18", true), 1,0, 8],
-  "Waves": [120,40, ppath("M0 20Q30 0 60 20T120 20", true), 1,0, 18],
-  "Ripples": [160,160, pring(50,50,10)+pring(50,50,22)+pring(50,50,36)+pring(125,120,8)+pring(125,120,19)+pring(125,120,30), 1,1, 55],
-  "Bubbles": [200,200, pring(40,50,18)+pring(130,30,8)+pring(160,120,26)+pring(80,160,11)+pring(100,95,5)+pdot(33,43,3)+pdot(151,110,4), 0,-1, 30],
-  "Rain": [120,160, pput(DROP,25,30)+pput(DROP,85,75,.7)+pput(DROP,45,125,.85), 0,1, 14],
+  "Christmas": [390,390, pput(TREE,45,48,1.3)+pput(BAUBLE,175,60,1.2)+pput(CANE,75,180,1.1,18)+pput(STAR,200,185,1.5)+pput(FLAKE,125,115,.9)+pdot(235,120,2.5)+pdot(20,120,2)+pdot(140,230,2.5)+pdot(110,20,2)+pput(DEER+pput(SLEIGH,-62,2)+`<path d="M-38-4 14-4" stroke="#ffd24a" fill="none"/>`,95,325,1.05)+pput(CAP,325,55,1.25,-10)+pput(GIFT("#3fbf5a","#ffd24a"),325,160,1.1,8)+pput(DEER,318,258,.9)+pput(GIFT("#4fa8ff","#fff"),215,330,1,-10)+pput(CAP,335,345,1,12), 1,1, 67.5],
+  "Grid": 1,
+  "Waves": 1,
+  "Shapes": 1,
+  "Underwater": 1,
+  "Rain": 1,
+  "Shooting stars": 1,
   "Starry": [220,220, pput(SPARK,30,40,1.3)+pput(SPARK,160,30,.8)+pput(SPARK,110,120,1)+pput(SPARK,190,180,1.4)+pput(SPARK,50,185,.7)+pdot(90,60,1.8)+pdot(200,100,1.5)+pdot(20,120,2)+pdot(140,190,1.6)+pdot(70,100,1.2), 1,1, 60],
-  "Moonlight": [260,260, ppath("M70 45A30 30 0 1 0 105 90A24 24 0 0 1 70 45Z")+pput(STAR,190,60,.8)+pput(STAR,150,190,1.1)+pput(SPARK,40,200)+pdot(215,140,2)+pdot(130,30,1.8)+pdot(90,160,1.5), 1,1, 70],
-  "Clouds": [260,180, pput(CLOUD,60,45,1.3)+pput(CLOUD,190,130,1.7), 1,0, 40],
+  "Clouds": 1,
   "Leaves": [300,300, pput(LEAF2,45,55,1.5,35)+pput(LEAF2,155,40,.7,-55)+pput(LEAF2,240,95,1.15,140)+pput(LEAF2,110,140,1,-20)+pput(LEAF2,40,215,.8,100)+pput(LEAF2,195,200,1.7,-40)+pput(LEAF2,115,262,.55,60)+pput(LEAF2,272,262,.75,15), 1,1, 52],
-  "Blossoms": [180,180, pput(BLOOM,45,50,1.2)+pput(BLOOM,130,125,1.5,30)+pput(BLOOM,140,35,.6)+pput(BLOOM,40,145,.7,15), 1,1, 40],
-  "Hearts": [110,110, pput(HEART,28,30,1.2,-12)+pput(HEART,82,84,.9,12), 0,-1, 26],
-  "Honeycomb": [84,48, ppath("M0 24H14L28 0H56L70 24H84M14 24 28 48H56L70 24", true), 1,0, 20],
+  "Blossoms": 1,
+  "Honeycomb": 1,
   "Diamonds": [240,240, pput(GEM,48,48,1.35,-10)+pput(GEM,160,40,.7,14)+pput(GEM,208,130,1,8)+pput(GEM,100,135,.55,-18)+pput(GEM,50,200,.85,12)+pput(GEM,155,196,1.2,-6)+pput(SPARK,110,50,.9)+pput(SPARK,30,128,.6)+pput(SPARK,212,214,.7), 1,1, 44],
   "Music": [280,260, pput(CLEF,45,58,1.7,-6)+pput(NOTE2,150,50,1.3,-10)+pput(NOTE,235,105,1,12)+pput(NOTE,90,145,.75,-16)+pput(CLEF,190,185,1.05,10)+pput(NOTE2,55,220,.8,9)+pput(NOTE,135,232,1.45,-8)+pput(NOTE2,255,232,.6,14), 1,0, 40],
   "Library": [260,240, SPINES(14,104,[[14,62],[10,48],[18,76],[12,56],[9,68],[16,50,-14]])+SPINES(156,104,[[11,70],[20,54],[13,64],[10,42],[15,74]])+SHELF(104)+SPINES(70,224,[[18,52],[11,74],[14,60],[9,46],[21,68],[12,56],[10,78,12]])+SHELF(224), 1,0, 40]
 };
+const TINTS = {                      // backdrop, then one colour per drawing in turn
+  "Snowfall": ["#1f4f8f", "#ffffff", "#8fd3ff", "#d8f3ff", "#b8c8ff"], "Christmas": ["#8e1b22", "#4fd06a", "#ffd24a", "#ffffff", "#ffe56b", "#bfe9ff"],
+  "Starry": ["#171b4a", "#ffe27a", "#ffffff", "#9fc8ff", "#ffb3d9"], "Leaves": ["#27452e", "#f5b041", "#ee6a35", "#a8d650", "#ffdc55", "#e0533c", "#d98e2b", "#7fc46a"],
+  "Diamonds": ["#22134a", "#6fe8ff", "#ff7ac6", "#8dffb0", "#ffd95e", "#b69cff"], "Music": ["#3a1650", "#ffd166", "#ff7a9c", "#66e3c4", "#8fb8ff", "#f4a261"],
+  "Library": ["#3b2418", "#d9534f", "#e8b04b", "#5aa469", "#4f8fc0", "#a879c4", "#e07a5f", "#efe3c2"] };
+const tinted = name => (TINTS[name] || ["#2f4a6e", "#ffd166", "#ff8fa3", "#8ee3c1", "#a5c8ff", "#d9b3ff"]);
+const paintTile = (name, body) => { const t = tinted(name); if (!t) return body; let k = 0;
+  return body.replace(/<g transform=/g, () => { const c = t[1 + k++ % (t.length-1)]; return `<g style="fill:${c};stroke:${c}" transform=`; }); };
 const tile = name => { const [w,h,body] = WALLS[name];
-  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" fill="#fff" stroke="#fff" stroke-width="1.6">${body}</svg>`)}")`; };
-let drift;
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" fill="#fff" stroke="#fff" stroke-width="1.6">${paintTile(name, body)}</svg>`)}")`; };
+/* ---------- living scenes, drawn on one canvas ---------- */
+const R = (a,b) => a + Math.random()*(b-a), many = (n,f) => Array.from({length:Math.round(n)}, (_,i) => f(i)), TAU = 7;
+const grad = (g,y0,y1,...c) => { const s = g.createLinearGradient(0,y0,0,y1); c.forEach((x,i) => s.addColorStop(i/(c.length-1), x)); return s; };
+const sky = (g,w,h,...c) => { g.fillStyle = grad(g,0,h,...c); g.fillRect(0,0,w,h); };
+const oval = (g,x,y,a,b,c,r=0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x,y,a,b,r,0,TAU); g.fill(); };
+const line = (g,pts,c,lw) => { g.strokeStyle = c; g.lineWidth = lw; g.lineCap = g.lineJoin = "round"; g.beginPath(); pts.forEach(([x,y],i) => i ? g.lineTo(x,y) : g.moveTo(x,y)); g.stroke(); };
+const layer = (w,h) => Object.assign(document.createElement("canvas"), {width:w, height:h});
+const SCENES = {
+  "Waves": (g,w,h) => {
+    const sea = many(9, i => ({y:h*(.34 + .66*(i/9)**1.3), amp:3 + i*i*.55, p:many(3, () => [R(.6,1.5)*(.03 - i*.0026), R(0,7), R(.4,1.1)*(Math.random() < .2 ? -1 : 1)])}));
+    return t => { sky(g,w,h,"#7fa9c9","#d9e6ea","#d9e6ea");
+      sea.forEach((s,i) => { const at = x => { const [a,b,c] = s.p.map(([f,p,v]) => Math.sin(x*f + p + t*v)); return s.y - s.amp*((1 - Math.abs(a))**2*1.7 + b*.45 + c*c*c*.3); };
+        const pts = []; for (let x = -8; x <= w+8; x += 7) pts.push([x, at(x)]);
+        g.beginPath(); pts.forEach(p => g.lineTo(...p)); g.lineTo(w+8,h); g.lineTo(-8,h);
+        g.fillStyle = grad(g, s.y - s.amp*2, s.y + 90, `hsl(195 55% ${56 - i*4}%)`, `hsl(210 70% ${34 - i*2.6}%)`); g.fill();
+        pts.forEach(([x,y],k) => { if (y < s.y - s.amp*1.05) { line(g, [[x-5,y+2],[x,y],[x+6,y+2]], "#ffffffb0", 1 + i*.3);
+          if (k%2) oval(g, x + Math.sin(k*9 + t*3)*6, y + 4 + k%5, 1 + i*.15, 1, "#fff8"); } }); if (i === 1) isle(g,w,h,t); if (i === 2 || i === 4 || i === 6) boat(g,w,s.y,t,i); }); };
+  },
+  "Rain": (g,w,h) => {
+    const d0 = g.getTransform().a, back = layer(w,h), b = back.getContext("2d"), glass = layer(w*d0,h*d0), q = glass.getContext("2d"); q.setTransform(d0,0,0,d0,0,0);
+    sky(b,w,h,"#1b2735","#33495c","#141c26");
+    many(w*h/9000, () => { const x = R(0,w), y = R(h*.3,h), r = R(8,38), c = b.createRadialGradient(x,y,0,x,y,r), hue = [38,200,12,48][Math.floor(R(0,4))];
+      c.addColorStop(0, `hsla(${hue},80%,70%,.3)`); c.addColorStop(1, `hsla(${hue},80%,60%,0)`); oval(b,x,y,r,r,c); });
+    const bead = layer(32,40), d = bead.getContext("2d"), lens = d.createLinearGradient(0,4,0,36);
+    lens.addColorStop(0,"#05101ccc"); lens.addColorStop(.55,"#4a6d8a55"); lens.addColorStop(1,"#d5ecffcc");
+    oval(d,16,20,13,17,lens); d.strokeStyle = "#02081099"; d.stroke(); oval(d,11,12,3,4,"#fff",.5);
+    const bd = (x,y,r) => q.drawImage(bead, x-r, y-r*1.2, r*2, r*2.4);
+    many(w*h/900, () => bd(R(0,w), R(0,h), R(.8,3.2)));
+    const fall = many(w/7, () => { const z = R(0,1)**1.6; return [R(0,w), R(0,h), 420 + z*520, z]; }), slide = many(Math.max(6, w/90), () => ({x:R(0,w), y:R(0,h), r:R(5,10), v:0, wait:R(0,4)}));
+    const lamps = [38,200,14].map(hue => { const c = layer(64,64), x = c.getContext("2d"), s = x.createRadialGradient(32,32,0,32,32,32);
+      s.addColorStop(0, `hsla(${hue},90%,72%,.55)`); s.addColorStop(.45, `hsla(${hue},90%,65%,.22)`); s.addColorStop(1, `hsla(${hue},90%,60%,0)`); x.fillStyle = s; x.fillRect(0,0,64,64); return c; });
+    const lights = many(Math.max(8, w/110), i => [R(0,w), R(h*.45,h), R(22,58), R(0,7), R(.25,.6), i%3]);
+    let tick = 0;
+    return (t,dt) => { g.drawImage(back,0,0);
+      for (const [x,y,r,p,v,k] of lights) { g.globalAlpha = .45 + .4*Math.sin(t*v + p); g.drawImage(lamps[k], x-r + Math.sin(t*.12 + p)*5, y-r, r*2, r*2); }
+      g.globalAlpha = 1;
+      for (const [x,at,v,z] of fall) { const y = (at + v*t) % (h+60) - 30, len = 10 + z*20; line(g, [[x,y],[x - len*.12, y+len]], `rgba(207,230,255,${.09 + z*.24})`, .6 + z*.9); }
+      if (++tick % 40 === 0) { q.globalCompositeOperation = "destination-out"; q.fillStyle = "#0000000a"; q.fillRect(0,0,w,h); q.globalCompositeOperation = "source-over"; }
+      if (dt) many(2, () => bd(R(0,w), R(0,h), R(.8,3)));
+      for (const s of slide) { if ((s.wait -= dt) > 0) continue;
+        s.v = Math.min(220, s.v + dt*s.r*18); if (Math.random() < .03) s.v *= .15, s.wait = R(0,.6);
+        const x = s.x, y = s.y; s.y += s.v*dt; s.x += R(-.7,.7);
+        q.globalCompositeOperation = "destination-out"; line(q, [[x,y],[s.x,s.y]], "#000", s.r*1.5); q.globalCompositeOperation = "source-over";
+        if (Math.random() < .25) bd(x + R(-2,2), y - s.r, R(1,2.4));
+        if (s.y > h+12) Object.assign(s, {x:R(0,w), y:R(-20,h*.4), v:0, wait:R(0,3), r:R(5,10)}); }
+      g.drawImage(glass,0,0,w,h); for (const s of slide) g.drawImage(bead, s.x-s.r, s.y-s.r*1.3, s.r*2, s.r*2.7); };
+  },
+  "Shapes": (g,w,h) => {
+    const C = 110, cols = Math.ceil(w/C)+1, rows = Math.ceil(h/C)+1;
+    const all = many(cols*rows, i => ({x:(i%cols)*C + R(-12,12), y:Math.floor(i/cols)*C + R(-12,12), r:R(10,30), n:[0,3,4,5,6,8][i*5%6], a:R(0,7), va:R(-.25,.25), hue:R(0,360), fill:Math.random() < .5}));
+    return t => { const turn = (t-3)*6; sky(g,w,h,`hsl(${232+turn} 36% 19%)`,`hsl(${268+turn} 32% 31%)`);
+      for (const s of all) { const x = (s.x + 8*t) % (cols*C) - C/2, y = (s.y + 5*t) % (rows*C) - C/2;   // one shared drift, so they never touch
+        g.fillStyle = g.strokeStyle = `hsl(${s.hue + turn*1.5} 80% 74%)`; g.lineWidth = 2.5; g.beginPath();
+        if (!s.n) g.arc(x,y,s.r,0,TAU); else for (let k = 0; k < s.n; k++) g.lineTo(x + s.r*Math.cos(s.a + s.va*t + k*6.283/s.n), y + s.r*Math.sin(s.a + s.va*t + k*6.283/s.n));
+        g.closePath(); s.fill ? g.fill() : g.stroke(); } };
+  },
+  "Clouds": (g,w,h) => {
+    const clouds = many(Math.max(4, w*h/90000), i => { const cw = R(.5,1.5)*Math.min(360, w*.45), c = layer(cw*1.4, cw*.9), q = c.getContext("2d");
+      const lumps = many(R(3,7), () => [R(.3,1.1)*cw, R(.35,.6)*cw, R(.08,.24)*cw]);
+      for (const [lx,ly,lr] of lumps) many(45, () => { const a = R(0,7), d = R(0,1)*lr, x = lx + Math.cos(a)*d*1.5, y = Math.min(cw*.62, ly + Math.sin(a)*d*.8), r = R(.15,.55)*lr,
+        s = q.createRadialGradient(x, y-r*.3, 0, x, y, r), shade = y > cw*.54 ? "205,215,232" : "255,255,255";
+        s.addColorStop(0, `rgba(${shade},.55)`); s.addColorStop(1, `rgba(${shade},0)`); oval(q,x,y,r,r,s); });
+      return {c, x:R(0,w), y:(i*.61 % 1)*h*.85 - 40, v:R(4,11)}; });
+    return t => { sky(g,w,h,"#3f86c9","#a9d3ee","#e8f3f8"); for (const c of clouds) g.drawImage(c.c, (c.x + c.v*t) % (w + c.c.width) - c.c.width, c.y); };
+  },
+  "Shooting stars": (g,w,h) => {
+    const stars = many(w*h/1400, () => [R(0,w), R(0,h), R(.2,1)**2*1.8+.2, R(0,7), R(1,4), ["#fff","#cfe0ff","#ffe9c4"][Math.floor(R(0,3))]]);
+    const milky = many(w*h/700, () => { const u = R(0,1); return [u*w, h*(.85 - .7*u) + (R(-1,1)+R(-1,1))*h*.09]; });
+    const planets = [["#a7a29a",4],["#e8c27a",7],["#3f86e0",8],["#c8603c",5],["#d2a679",17],["#e3cf96",13],["#8fd8dc",10],["#4a6fe0",10],["#cbb5a2",4]].map(([c,r],i) => ({c,r,x:(i%2 ? R(.82,.96) : R(.04,.18))*w, y:(i+.7)/10*h}));
+    const meteors = many(3, i => ({at:4+i*2.5, x:R(0,w), y:R(0,h*.6), v:R(350,600)}));
+    return t => { sky(g,w,h,"#02030c","#0a1132","#1a1b40");
+      for (const [x,y] of milky) { g.fillStyle = "#aab4ff24"; g.fillRect(x,y,2,2); }
+      for (const [x,y,r,p,s,c] of stars) { const a = .2 + .8*(.5 + .5*Math.sin(t*s + p))**2; g.globalAlpha = a; oval(g,x,y,r,r,c);
+        if (r > 1.3) { g.globalAlpha = a*.18; oval(g,x,y,r*4,r*4,c); g.globalAlpha = a*.8; line(g,[[x-r*5*a,y],[x+r*5*a,y]],c,.6); line(g,[[x,y-r*5*a],[x,y+r*5*a]],c,.6); } }
+      g.globalAlpha = 1;
+      planets.forEach((p,i) => { const y = p.y + Math.sin(t*.12 + i)*9, s = g.createRadialGradient(p.x-p.r*.4, y-p.r*.4, 1, p.x, y, p.r*1.2); s.addColorStop(0,"#fff"); s.addColorStop(.25,p.c); s.addColorStop(1,"#0b0d20"); oval(g,p.x,y,p.r,p.r,s);
+        if (i === 5) { g.strokeStyle = "#e9d9aacc"; g.lineWidth = 2.5; g.beginPath(); g.ellipse(p.x,y,p.r*1.9,p.r*.55,-.35,-.4,3.54); g.stroke(); } });
+      for (const m of meteors) { const a = t - m.at; if (a > 1.2) Object.assign(m, {at:t + R(2,8), x:R(0,w*.8), y:R(0,h*.6)});
+        if (a < 0 || a > 1.2) continue; const x = m.x + m.v*a*.87, y = m.y + m.v*a*.45, f = Math.sin(a*2.6), c = g.createLinearGradient(x,y,x-130,y-68); c.addColorStop(0,"#fff"); c.addColorStop(1,"#9bf0"); line(g,[[x,y],[x-130*f,y-68*f]],c,2); }
+      const k = t % 45; if (k > 8 && k < 22) { const u = (k-8)/14, x = w*(1.1 - 1.3*u), y = h*(.12 + .2*u), c = g.createLinearGradient(x,y,x+220,y-40); c.addColorStop(0,"#dff6ffcc"); c.addColorStop(1,"#7ac8ff00");
+        g.fillStyle = c; g.beginPath(); g.moveTo(x,y-4); g.lineTo(x+220,y-62); g.lineTo(x+220,y-18); g.lineTo(x,y+4); g.fill(); oval(g,x,y,5,5,"#fff"); } };
+  },
+  "Blossoms": (g,w,h) => {
+    const tw = Math.min(w*.55, 460), th = Math.min(h*.92, 640), tree = layer(tw,th), q = tree.getContext("2d"), tips = [];
+    const limb = (x,y,a,len,wd,n) => { const ex = x + Math.cos(a)*len, ey = y + Math.sin(a)*len;
+      for (const [c,lw,o] of [["#4a2c28",wd,0],["#86584a",wd*.25,-wd*.18]]) { q.strokeStyle = c; q.lineWidth = lw; q.lineCap = "round"; q.beginPath(); q.moveTo(x+o,y); q.quadraticCurveTo(x + Math.cos(a-.25)*len*.5 + o, y + Math.sin(a-.25)*len*.5, ex+o, ey); q.stroke(); }
+      if (n < 3) tips.push([ex,ey]); if (n) for (const d of [R(-.8,-.3), R(.3,.8)]) limb(ex,ey,a+d,len*R(.68,.8),wd*.62,n-1); };
+    limb(tw*.1, th, -1.45, th*.3, tw*.085, 5);
+    for (const [x,y] of tips) many(24, i => { const bx = x + R(-34,34), by = y + R(-26,26), r = R(3.5,8.5), c = i < 6 ? "#e8789f" : ["#ffc1d6","#ffd8e6","#f9a8c4","#fff3f7"][Math.floor(R(0,4))];
+      for (let k = 0; k < 5; k++) oval(q, bx + Math.cos(k*1.257)*r*.6, by + Math.sin(k*1.257)*r*.6, r*.62, r*.42, c, k*1.257); oval(q,bx,by,r*.22,r*.22,"#c9436f"); if (r > 6) oval(q,bx+1,by-1,1,1,"#ffe08a"); });
+    const far = many(w/22, () => [R(0,w), R(-30,25), R(14,36), ["#f3b9cf99","#f8cddc99","#e9a6c199"][Math.floor(R(0,3))]]);
+    const petals = many(Math.min(150, w*h/6500), () => ({x:R(0,w), y:R(0,h), r:R(2.5,7), p:R(0,7), v:R(16,40)}));
+    const fallen = many(w/7, () => [R(0,w), R(-4,34), R(2,4.5), R(0,7)]);
+    return (t,dt) => { const gust = Math.max(0, Math.sin(t*.45))**3; sky(g,w,h,"#a9c8f0","#f6d3e4","#ffeede");
+      const sun = g.createRadialGradient(w/2,h*.3,0,w/2,h*.3,h*.45); sun.addColorStop(0,"#fff8e0dd"); sun.addColorStop(1,"#fff8e000"); oval(g,w/2,h*.3,h*.45,h*.45,sun);
+      for (const [x,y,r,c] of far) oval(g,x,h*.8+y,r,r*.8,c);
+      oval(g,w*.25,h*1.02,w*.55,h*.17,"#b9d39a"); oval(g,w*.8,h*1.04,w*.55,h*.17,"#a7c68a");
+      for (const [x,y,r,a] of fallen) oval(g,x,h-36+y,r,r*.5,"#ffb6ce",a);
+      for (const side of [1,-1]) { g.save(); g.translate(side > 0 ? 0 : w, h); g.scale(side,1); g.rotate(Math.sin(t*.9 + side)*.006 + side*gust*.022); g.drawImage(tree, -tw*.04, -th); g.restore(); }
+      for (let k = 0; k < 5; k++) { const x = ((t*170 + k*w*.37) % (w+500)) - 300, y = h*(.2 + k*.14); g.strokeStyle = `rgba(255,255,255,${.15 + gust*.55})`; g.lineWidth = 1.6; g.lineCap = "round";
+        g.beginPath(); g.moveTo(x,y); g.bezierCurveTo(x+70,y-22, x+130,y+20, x+210,y-4); g.quadraticCurveTo(x+240,y-22, x+216,y-24); g.stroke(); }
+      for (const p of petals) { p.x = (p.x + (10 + gust*110 + Math.sin(t + p.p)*24)*dt + w) % w; p.y = (p.y + p.v*(1 - gust*.6)*dt) % h;
+        oval(g, p.x, p.y + Math.sin(t*2 + p.p)*5, p.r, p.r*.6*Math.abs(Math.cos(t*1.7 + p.p))+1, p.p > 3.5 ? "#ff9fc0" : "#ffc4da", p.p + t*(1 + gust)); } };
+  },
+  "Grid": (g,w,h) => t => { sky(g,w,h,"#203a63","#3b2f66"); const C = 44, o = (t*2.75) % C;
+    [[.2,.3,"#27d7c4"],[.85,.2,"#ff7ab8"],[.7,.85,"#ffc857"],[.15,.85,"#7c8cff"]].forEach(([x,y,c],i) => { const px = x*w + Math.sin(t*.2 + i*2)*80, py = y*h + Math.cos(t*.17 + i)*60, r = Math.max(w,h)*.3, s = g.createRadialGradient(px,py,0,px,py,r); s.addColorStop(0,c+"99"); s.addColorStop(1,c+"00"); oval(g,px,py,r,r,s); });
+    const sheen = g.createLinearGradient(0,0,C,C); sheen.addColorStop(0,"#ffffff2e"); sheen.addColorStop(.5,"#ffffff08"); sheen.addColorStop(1,"#ffffff14");
+    g.save(); g.translate(o-C, o-C);
+    for (let y = 0; y < h+C*2; y += C) for (let x = 0; x < w+C*2; x += C) { g.save(); g.translate(x,y); g.fillStyle = sheen; g.fillRect(0,0,C,C); g.restore(); }
+    for (let x = 0; x < w+C*2; x += C) { g.fillStyle = "#ffffffa0"; g.fillRect(x,0,1.5,h+C*2); g.fillStyle = "#0004"; g.fillRect(x+1.5,0,1.5,h+C*2); }
+    for (let y = 0; y < h+C*2; y += C) { g.fillStyle = "#ffffffa0"; g.fillRect(0,y,w+C*2,1.5); g.fillStyle = "#0004"; g.fillRect(0,y+1.5,w+C*2,1.5); }
+    g.restore(); },
+  "Fireworks": (g,w,h) => {
+    const shells = many(w > 700 ? 6 : 4, i => ({at:i*.7 - 2}));
+    return t => { sky(g,w,h,"#03040f","#171235"); g.globalCompositeOperation = "lighter";
+      for (const s of shells) { let a = t - s.at; if (!s.x || a > 4.6) { Object.assign(s, {at:s.x ? t + R(0,1.2) : s.at, x:R(.05,.95)*w, y:R(.12,.5)*h, hue:R(0,360), kind:Math.floor(R(0,4)), r:R(.7,1.3)*Math.min(190, Math.max(100,w*.13)),
+            bits:many(96, i => [i*6.283/96 + R(-.04,.04), R(.9,1.05), R(0,7)])}); a = t - s.at; }
+        if (a < 0) continue; if (a < 1) { const at = v => h - (h - s.y)*Math.sin(v*1.57); line(g, [[s.x,at(Math.max(0,a-.12))],[s.x,at(a)]], "#ffd9a0", 2.5); continue; }
+        const e = a-1, fade = Math.max(0, 1 - e/3.4); if (e < .25) oval(g,s.x,s.y,70,70,`hsla(${s.hue},100%,75%,${.3 - e})`);
+        s.bits.forEach(([b,m,p],i) => { if (s.kind === 2) m *= i%2 ? .5 : 1; if (s.kind === 3) m *= .3 + .7*((i*37)%96)/96;
+          const at = v => { const d = (1 - Math.exp(-2.4*v))*s.r*m; return [s.x + Math.cos(b)*d, s.y + Math.sin(b)*d + v*v*(s.kind === 1 ? 24 : 10)]; }, head = at(e), tail = at(Math.max(0, e - (s.kind === 1 ? .7 : .22))), hue = s.hue + (s.kind === 2 && i%2 ? 130 : (i%3)*12);
+          line(g, [tail,head], `hsla(${hue},100%,62%,${fade*.75})`, 1.8); if (e < 1.6 || Math.sin(t*22 + p) > 0) oval(g,...head,1.9,1.9,`hsla(${hue},100%,85%,${fade})`); }); }
+      g.globalCompositeOperation = "source-over"; };
+  },
+  "Illusion": (g,w,h) => t => { const shift = (t-3)*6; sky(g,w,h,`hsl(${224+shift} 55% 25%)`,`hsl(${224+shift} 55% 25%)`); const far = Math.hypot(w,h)/2;
+    g.save(); g.translate(w/2,h/2);
+    for (let k = 0; k < 36; k += 2) { g.fillStyle = `hsl(${185 + 55*Math.sin(k*.35 + t*.15) + shift} 55% 52%)`; g.beginPath(); g.moveTo(0,0);
+      for (const [r0,dr,da] of [[0,20,0],[far+20,-20,1]]) for (let r = r0; dr > 0 ? r <= far+20 : r >= 0; r += dr) { const a = (k+da)*.1745 + t*.04 + Math.sin(r*.008 - t*.35)*.28; g.lineTo(r*Math.cos(a), r*Math.sin(a)); }
+      g.fill(); }
+    g.restore(); },
+  "Honeycomb": (g,w,h) => t => { const hue = 265 + (t-3)*7, r = 30; sky(g,w,h,`hsl(${hue} 55% 18%)`,`hsl(${hue+50} 55% 28%)`);
+    for (let c = -2, x; (x = c*r*1.5 + (t*4)%(r*3) - r) < w+r; c++) for (let y = (c&1)*r*.866; y < h+r; y += r*1.732) { const k = hue + x*.12 + y*.08;
+      g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(x + r*.96*Math.cos(i*1.0472), y + r*.96*Math.sin(i*1.0472)); g.closePath();
+      g.fillStyle = `hsla(${k} 80% 60% / ${.08 + .25*Math.max(0, Math.sin(x*.011 + y*.015 - t*.8))**3})`; g.strokeStyle = `hsl(${k} 85% 68%)`; g.lineWidth = 1.8; g.fill(); g.stroke(); } },
+  "Underwater": (g,w,h) => {
+    const S = Math.max(.6, Math.min(1.2, w/1100));
+    const poly = (c,...p) => { g.fillStyle = c; g.beginPath(); p.forEach(v => g.lineTo(...v)); g.fill(); };
+    const swim = (speed,off,size,draw) => t => { const span = w + 700, raw = off + t*Math.abs(speed), x = raw % span - 350; g.save(); g.translate(speed > 0 ? x : w-x, 0); draw(t, size*S, speed > 0 ? 1 : -1); g.restore(); };
+    const fish = many(Math.max(14, w/55), i => { const hue = [28,48,200,320,10,265,170][i%7], y = R(.08,.82)*h, z = R(.6,1.4);
+      return swim((i%2 ? 1 : -1)*R(20,55), R(0,w+700), z, (t,s,d) => { const k = s*(1 + .3*Math.sin(t*.4 + i)), wag = Math.sin(t*8 + i)*5; g.translate(0, y + Math.sin(t*1.2 + i)*9); g.scale(d*k,k);
+        poly(`hsl(${hue} 85% 48%)`, [-14,0], [-30,-11+wag], [-30,11+wag]); oval(g,0,0,20,i%3 ? 10 : 15,`hsl(${hue} 90% 60%)`); poly(`hsl(${hue+30} 85% 50%)`, [-6,-9], [5,-19], [9,-8]);
+        if (i%3 === 0) line(g, [[-2,-13],[-2,13]], "#fff", 4); oval(g,11,-3,3.2,3.2,"#fff"); oval(g,12,-3,1.7,1.7,"#111"); }); });
+    const whale = swim(14, 500, 1.3, (t,s,d) => { g.translate(0, h*.22 + Math.sin(t*.3)*14); g.scale(d*s,s); const f = Math.sin(t*1.3)*10;
+      g.fillStyle = "#2c5b82"; g.beginPath(); g.moveTo(125,5); g.bezierCurveTo(115,-50,10,-48,-105,-6+f*.4); g.lineTo(-150,-28+f); g.lineTo(-135,f); g.lineTo(-150,26+f); g.lineTo(-105,4+f*.4); g.bezierCurveTo(-20,48,100,50,125,5); g.fill();
+      g.fillStyle = "#9fc4d8"; g.beginPath(); g.moveTo(124,9); g.quadraticCurveTo(40,52,-60,16); g.quadraticCurveTo(40,28,124,9); g.fill(); poly("#244d70", [30,20], [-5,58], [55,26]); oval(g,88,-4,4,4,"#06131f"); });
+    const shark = swim(-34, 100, 1, (t,s,d) => { g.translate(0, h*.45 + Math.sin(t*.5)*22); g.scale(d*s,s); const f = Math.sin(t*3)*7;
+      poly("#71889a", [-70,0], [-112,-34+f], [-94,f], [-106,20+f]); poly("#71889a", [-10,-18], [2,-52], [28,-17]); oval(g,0,0,80,22,"#71889a"); oval(g,12,9,62,11,"#d5e0e6"); poly("#60768a", [12,12], [-14,46], [34,15]);
+      oval(g,55,-5,3,3,"#000"); [28,35,42].forEach(x => line(g, [[x,-8],[x-4,9]], "#3f5366", 1.5)); line(g, [[50,9],[70,6]], "#3f5366", 1.5); });
+    const jellies = many(w > 700 ? 5 : 3, i => ({x:(i + R(.2,.8))/(w > 700 ? 5 : 3)*w, y:R(0,h), r:R(16,32)*S, hue:[310,265,190,340,220][i]}));
+    const reef = many(w/55, i => [(i + R(0,1))*55, R(40,95)*S, [350,18,290,45,170][i%5], i%3]);
+    const bubbles = many(w/22, () => [R(0,w), R(0,h), R(1.5,6), R(20,55)]);
+    const branch = (x,y,a,len,n,c,t) => { const e = [x + Math.cos(a)*len, y + Math.sin(a)*len]; line(g, [[x,y],e], c, n*2.4); if (n > 1) for (const d of [-.5,.45]) branch(...e, a+d+Math.sin(t*.8 + x)*.04, len*.75, n-1, c, t); };
+    return t => { sky(g,w,h,"#3fd0d8","#137aa6","#06284a");
+      many(6, i => { const x = w*(i+.3)/6 + Math.sin(t*.25 + i*2)*40; poly("#d8ffff14", [x,0], [x+45,0], [x-60,h], [x-190,h]); });
+      whale(t); jellies.forEach((j,i) => { const p = Math.sin(t*2 + i), y = h - (j.y + t*11) % (h+160) + 80, x = j.x + Math.sin(t*.3 + i)*30, r = j.r*(1 + p*.08);
+        for (let k = -3; k <= 3; k++) line(g, many(6, n => [x + k*r*.22 + Math.sin(t*2 - n*.8 + k)*4, y + n*r*.4]), `hsla(${j.hue} 85% 82% / .65)`, 1.4);
+        g.fillStyle = `hsla(${j.hue} 85% 74% / .72)`; g.beginPath(); g.ellipse(x,y,r,r*(.85 - p*.1),0,3.1416,6.2832); g.fill(); });
+      fish.forEach(f => f(t)); shark(t);
+      g.beginPath(); g.moveTo(0,h); for (let x = 0; x <= w+40; x += 40) g.lineTo(x, h - 42*S - Math.sin(x*.012)*12); g.lineTo(w+40,h); g.fillStyle = "#d9bd85"; g.fill();
+      for (const [x,len,hue,kind] of reef) { const y = h - 30*S, c = `hsl(${hue} 78% 58%)`;
+        if (kind === 0) branch(x,y,-1.57,len*.42,4,c,t); else if (kind === 1) { oval(g,x,y,len*.4,len*.28,c); for (let k = 1; k < 4; k++) oval(g,x,y-k*3,len*.4*(1-k*.22),1.5,`hsl(${hue} 70% 75%)`); }
+        else for (let k = -1; k <= 1; k++) line(g, many(7, n => [x + k*9 + Math.sin(t*1.3 + n*.7 + x)*n, y - n*len*.2]), "#2f9e6b", 5); }
+      const spots = [[.11,1],[.34,1],[.9,1],[.93,.52],[.7,1],[.08,.42]], leg = Math.floor(t/13), c = t % 13;
+      const ease = (from,to) => { const v = Math.max(0, Math.min(1, (c-from)/(to-from))); return v*v*(3-2*v); };
+      const at = n => { const [x,y] = spots[n % spots.length]; return [x*w, y === 1 ? h - 85*S : y*h]; }, a = at(leg), b = at(leg+1);
+      // rest and look around, then gather the arms (5s), push off (7s) and settle
+      const gather = ease(4.8,6.8)*(1 - ease(7,8.2)), go = ease(7,8.4)*(1 - ease(11.2,13)), e = ease(7,13), busy = Math.max(gather, go);
+      const dir = Math.sign(b[0]-a[0]), pull = Math.sin(t*3.2), look = Math.sin(t*1.3)*4*(1-busy) + dir*3*busy;
+      const ox = a[0] + (b[0]-a[0])*e, oy = a[1] + (b[1]-a[1])*e - Math.sin(Math.PI*e)*70*S + gather*8*S - go*pull*4*S;
+      g.save(); g.translate(ox,oy); g.scale(S*1.2,S*1.2); g.rotate(dir*(go*.2 - gather*.08));
+      for (let k = 0; k < 8; k++) { const side = k - 3.5, arm = many(9, n => { const q = n/8;
+          return [side*(5 + n*3.3*(1 - gather*.55 - go*(.25 + .2*pull))) + Math.sin(t*2.2 - n*.75 + k*.9)*n*1.15*(1 - go*.5) - dir*go*q*q*26 - Math.sign(side)*gather*q*q*24,
+                  6 + n*(5.6 + go*1.2) - q*q*q*(20*(1-go) + 22*gather) + Math.cos(t*1.7 - n*.6 + k*1.7)*n*.55]; });
+        for (let n = 0; n < 8; n++) line(g, [arm[n], arm[n+1]], k%2 ? "#cf5636" : "#e26844", 10 - n);
+        for (let n = 2; n < 7; n += 2) oval(g, arm[n][0], arm[n][1] + 2, 1.5, 1.5, "#ffc4a8"); }
+      g.scale(1 + gather*.07 - go*pull*.03, 1 - gather*.08 + go*pull*.05);      // the head squeezes as it pushes
+      oval(g,0,-12,27,31,"#e8714c"); oval(g,-9,-30,6,4,"#f29a7a"); for (const x of [-10,10]) { oval(g,x,-4,7,8,"#fff"); oval(g,x+look,-3+Math.cos(t*1.1),3.5,4.5,"#1b1020"); } g.restore();
+      for (const [x,y,r,v] of bubbles) { const px = x + Math.sin(t*2 + y)*5, py = h - (y + t*v) % (h+20); g.strokeStyle = "#dffcffaa"; g.lineWidth = 1; g.beginPath(); g.arc(px,py,r,0,TAU); g.stroke(); oval(g,px-r*.35,py-r*.35,r*.22,r*.22,"#fff"); }
+      for (const p of taps) { const a = (performance.now() - p.at)/1000; if (a < 2) many(8, i => oval(g, p.x*w + Math.sin(i*5 + a*4)*(8+i*3), p.y*h - a*(60+i*14), 2+i%3, 2+i%3, "#ffffffaa")); } };
+  }
+};
+const isle = (g,w,h,t) => { const s = Math.max(.7, Math.min(1.5, w/900)), x = w - 90*s, y = h*.47;
+  oval(g,x,y+6,150*s,30*s,"#35d6c855"); oval(g,x,y+3,115*s,20*s,"#63e6d4aa"); oval(g,x,y,78*s,13*s,"#fff3d2"); };
+const boat = (g,w,y,t,i) => { const [speed,s,kind] = i === 2 ? [7,.8,2] : i === 4 ? [13,1,1] : [19,1.1,0], x = (w*(i*.19) + t*speed) % (w+320) - 160, v = y - 6 + Math.sin(t*1.4 + i)*2.5;
+  g.save(); g.translate(x,v); g.scale(s,s); const len = [22,42,70][kind];
+  g.fillStyle = ["#a4432f","#23374f","#f4f6f8"][kind]; g.beginPath(); g.moveTo(-len,-7); g.lineTo(len+10,-7); g.lineTo(len-6,7); g.lineTo(-len+5,7); g.fill();
+  line(g, [[-len-45,8],[-len,6]], "#ffffff70", 2);
+  if (!kind) { line(g, [[0,-7],[0,-48]], "#5a4030", 2); g.fillStyle = "#fff"; g.beginPath(); g.moveTo(2,-46); g.lineTo(22,-11); g.lineTo(2,-11); g.fill(); }
+  else for (let k = 0; k < kind+1; k++) { const half = len*(.7 - k*.18); g.fillStyle = "#eef2f5"; g.fillRect(-half, -15 - k*9, half*2, 8); g.fillStyle = "#34506b"; for (let d = -half+4; d < half-3; d += 8) g.fillRect(d, -13 - k*9, 3, 3); }
+  if (kind === 2) g.fillStyle = "#d9503f", g.fillRect(-8,-46,11,13);
+  g.restore(); };
+const taps = [];          // a tap sends up bubbles under water
+addEventListener("pointerdown", e => { taps.push({x:e.clientX/innerWidth, y:e.clientY/innerHeight, at:performance.now()}); if (taps.length > 6) taps.shift(); });
+const scenePic = layer(1,1); let sceneFrame = 0;
+function scene(name, moving){
+  cancelAnimationFrame(sceneFrame);
+  const k = innerWidth < 700 ? 1 : Math.min(1, 1600/innerWidth), W = Math.round(innerWidth*k), H = Math.round(innerHeight*k);
+  const d = Math.max(1, Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(2.6e6 / (W*H))));   // sharp, but never more than the device can redraw smoothly
+  scenePic.width = Math.round(W*d); scenePic.height = Math.round(H*d); scenePic.style.cssText = "width:100%;height:100%";
+  const pen = scenePic.getContext("2d"); pen.setTransform(d,0,0,d,0,0);
+  const draw = SCENES[name](pen, W, H); let t = 3, last = 0;
+  draw(t, 0);
+  if (!moving) return;
+  const loop = now => { sceneFrame = requestAnimationFrame(loop);
+    if (now - last < 31) return;               // about 30 frames a second is enough, and saves battery
+    const dt = Math.min(.06, last ? (now - last)/1000 : .03); last = now;
+    if (!document.body.classList.contains("pure")) draw(t += dt, dt); };
+  sceneFrame = requestAnimationFrame(loop);
+}
+let sceneW = innerWidth, sceneH = innerHeight, sceneWait;
+addEventListener("resize", () => { clearTimeout(sceneWait); sceneWait = setTimeout(() => {
+  if (innerWidth === sceneW && Math.abs(innerHeight - sceneH) < 100) return;
+  sceneW = innerWidth; sceneH = innerHeight; if (SCENES[store.get("wall")]) wall(); }, 300); });
+const sceneThumb = name => { const c = layer(240,140); SCENES[name](c.getContext("2d"),240,140)(6,0); return `url(${c.toDataURL()})`; };
+let drift, shade;
+const SHADES = { "Diamonds": ["#22134a","#0f2f5c","#3d1245","#0c3b46"], "Leaves": ["#27452e","#4d3520","#1d3f49","#552a22"] };
+if (["Dots","Ripples"].includes(store.get("wall"))) store.set("wall", "Shapes");
+if (store.get("wall") === "Bubbles") store.set("wall", "Underwater");
 function wall(){
   const name = WALLS[store.get("wall")] ? store.get("wall") : "Plain", el = $("wall"), moving = store.get("wallmove") !== false;
-  drift?.cancel(); drift = null;
+  drift?.cancel(); shade?.cancel(); drift = shade = null; cancelAnimationFrame(sceneFrame); scenePic.remove(); el.classList.remove("live");
   for (const b of $("walls").children) b.setAttribute("aria-pressed", b.title === name);
   $("wallmove").checked = moving;
   const was = document.body.classList.contains("walled");
   if (document.body.classList.toggle("walled", name !== "Plain") !== was) reflow();   // phones give the pattern a margin, so cut the pages again
   if (name === "Plain") return el.style.cssText = "display:none";
+  const colour = store.get("wallcolor") !== false;
+  $("wallcolor").checked = colour; el.classList.toggle("mono", !colour); $("walls").classList.toggle("mono", !colour);
+  for (const b of $("walls").children) if (b.title !== "Plain") b.firstChild.style.filter = colour ? "" : "grayscale(1)";
+  if (SCENES[name]) { el.style.cssText = "inset:0"; el.classList.add("live"); el.append(scenePic); el.style.filter = colour ? "" : "grayscale(1)"; return scene(name, moving && !calm); }
   const [w,h,,dx,dy,sec] = WALLS[name];
-  el.style.cssText = `background-image:${tile(name)};inset:-${h}px -${w}px`;
+  el.style.cssText = `background-image:${tile(name)};inset:-${h}px -${w}px;background-color:${tinted(name) ? tinted(name)[0] : "transparent"};filter:${colour ? "" : "grayscale(1)"}`;
+  if (moving && !calm && colour) {
+    if (SHADES[name]) shade = el.animate({backgroundColor:[...SHADES[name], SHADES[name][0]]}, {duration:48000, iterations:Infinity});
+    if (name === "Music") shade = el.animate({filter:["hue-rotate(0deg)","hue-rotate(360deg)"]}, {duration:45000, iterations:Infinity});
+  }
   if (moving && !calm) drift = el.animate([{transform:"translate3d(0,0,0)"}, {transform:`translate3d(${dx*w}px,${dy*h}px,0)`}], {duration:sec*1000, iterations:Infinity});
 }
 for (const name of Object.keys(WALLS)) {
   const b = document.createElement("button"), s = document.createElement("i");
-  b.title = name; if (WALLS[name]) { s.style.backgroundImage = tile(name); s.style.backgroundSize = Math.max(24, WALLS[name][0]*.45) + "px"; }
+  b.title = name; if (SCENES[name]) { s.dataset.scene = name; s.style.backgroundSize = "cover"; }
+  else if (WALLS[name]) { s.style.backgroundColor = tinted(name)[0]; s.style.backgroundImage = tile(name); s.style.backgroundSize = Math.max(24, WALLS[name][0]*.45) + "px"; }
   b.append(s, name); b.onclick = () => { store.set("wall", name); wall(); }; $("walls").append(b);
 }
-const wallMenu = open => { $("wallbox").hidden = !open; $("wallbtn").setAttribute("aria-expanded", open); };
+const wallMenu = open => { if (open) for (const s of $("walls").querySelectorAll("i[data-scene]")) if (!s.style.backgroundImage) s.style.backgroundImage = sceneThumb(s.dataset.scene);
+  $("wallbox").hidden = !open; $("wallbtn").setAttribute("aria-expanded", open); };
 $("wallbtn").onclick = () => { const open = $("wallbox").hidden; document.querySelector("header").classList.remove("menu"); $("panel").hidden = true; glowMenu(false); wallMenu(open); };
+const glass = on => { document.body.classList.toggle("glass", on); $("glass").checked = on; };
+glass(!!store.get("glass"));
+$("glass").onchange = e => { store.set("glass", e.target.checked); glass(e.target.checked); };
+$("wallcolor").onchange = e => { store.set("wallcolor", e.target.checked); wall(); };
 $("wallmove").onchange = e => { store.set("wallmove", e.target.checked); wall(); };
 addEventListener("keydown", e => { if (e.key === "Escape") wallMenu(false); });
 wall();
