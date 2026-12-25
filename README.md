@@ -1,49 +1,54 @@
 # 📖 Read To Me
 
-**Your books, read aloud, inside a book that feels real in a digital space.**
+**Your books, read aloud, inside a book that feels real.**
 
-Read To Me turns PDFs, EPUBs, Word files, pasted text and links into a listening and reading experience. It was built to make finishing books easier: press play, follow each highlighted sentence, and let the pages turn themselves.
+Read To Me turns PDFs, EPUBs, Word files, pasted text, and links into a calm reading and listening experience. Press play, follow each highlighted sentence, and let the pages turn themselves.
 
 ## ✨ Features
 
 **Listening**
 - Sentence-by-sentence reading with live highlighting
-- Uses your device's built-in voices, with no paid service or voice download
-- Speed control (0.75× to 1.5×) and a sleep timer
+- Your device’s own voice: Google US English on computers and Samantha on iPhone, with a fallback where unavailable
+- Speed control and a sleep timer
 
-**Reading**
-- A hardback cover in a new colour each time you open the app
-- One-page or two-page view with natural page turns
-- Pictures shown in place and skipped by the voice
-- Chapters, search, highlights and a personal library
-- 16 themed ribbon bookmarks
-- Automatic translation of non-English books into English
+**The book**
+- A closed hardback with a choice of materials, colours, engravings and metals
+- Seven paper styles, from crisp white to parchment and manuscript, plus frosted glass pages
+- One or two pages with natural page turns
+- Pictures from your files, shown in place and skipped by the voice
+
+**Your library**
+- Chapters, search, bookmarks and highlights
+- Automatic English translation of books in other languages
 
 **Atmosphere**
-- Day, dark and beige modes
-- 20 gently moving background patterns, or plain
-- Optional page underglow and glowing text
+- Light, beige and dark modes
+- Eighteen living backgrounds, including rain on glass, ocean waves, an underwater world with a curious octopus, cherry blossoms, shooting stars and fireworks
+- Tap the fireworks sky to launch your own
+- Colour and movement switches, page underglow and glowing text
 
 ## 🚀 Getting started
 
 **Mac:** open `ReadToMe-Mac.html` in Google Chrome.
 
-**iPhone:** unzip `ReadToMe-iPhone.zip`, host the folder on a static host such as Netlify, open the link, then add it to your Home Screen.
+**iPhone:** unzip `ReadToMe-iPhone.zip`, upload its files to a GitHub repository, and turn on GitHub Pages. Open your link in Safari, then choose **Share → Add to Home Screen**.
 
 ## 🛠️ Built with
 
-Plain HTML, CSS and JavaScript, with no framework or build step:
+Plain HTML, CSS and JavaScript, with no build step:
 - Web Speech API for narration
 - PDF.js, JSZip and Mammoth for reading files
+- Canvas and SVG for backgrounds, textures and engravings
 - IndexedDB and local storage for your library and settings
 - A service worker for the installable web app
 
 ## 🔒 Privacy
 
-No account is needed, and your library stays in your browser. An internet connection is needed to load the file-reading libraries. When a non-English book is translated, its text may be sent to Google Translate.
+No account is needed, and your library stays in your browser. An internet connection is needed to load the file-reading libraries. Text from books in other languages may be sent to Google Translate.
 
 ## 👤 Author
 
 Created by **Siddhanta Das**
 
 © 2026 Siddhanta Das. All rights reserved.
+
