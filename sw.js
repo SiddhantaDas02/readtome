@@ -1,16 +1,18 @@
-// keeps the app usable offline: fresh copy when online, saved copy otherwise
+// keeps the app usable offline: fresh copy when online, saved copy when offline or slow
 const CACHE = "readtome-app";
-const CDN = "https://cdn.jsdelivr.net/npm/";
-const FILES = ["./", "index.html", "manifest.json", "icon.png", CDN+"jszip@3.10.1/dist/jszip.min.js", CDN+"mammoth@1.8.0/mammoth.browser.min.js",
-  CDN+"pdfjs-dist@4.10.38/legacy/build/pdf.min.mjs", CDN+"pdfjs-dist@4.10.38/legacy/build/pdf.worker.min.mjs"];
-// save everything on the first visit, so books open without internet afterwards
-self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(FILES.map(f => c.add(f))))); });
-self.addEventListener("activate", e => e.waitUntil(clients.claim()));
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || (u.origin !== location.origin && u.hostname !== "cdn.jsdelivr.net")) return;
-  e.respondWith(fetch(e.request).then(r => {
+  const get = () => fetch(e.request).then(r => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return r;
-  }).catch(() => caches.match(e.request)));
+  });
+  // the outside libraries never change for a given version: use the saved copy first
+  e.respondWith(u.hostname === "cdn.jsdelivr.net" ? caches.match(e.request).then(hit => hit || get())
+    // on a slow connection, open the saved copy after a moment; the fresh one is still stored for next time
+    : new Promise((done, fail) => {
+      const saved = () => caches.match(e.request);
+      const slow = setTimeout(() => saved().then(hit => hit && done(hit)), 1500);
+      get().then(done, () => saved().then(hit => hit ? done(hit) : fail())).finally(() => clearTimeout(slow));
+    }));
 });
