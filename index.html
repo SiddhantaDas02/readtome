@@ -3173,8 +3173,8 @@ function engrave(kind,W){
   return c;
 }
 /* soft alpha of the tooling; written by hand because Safari ignores canvas filters */
-function soften(src,W,H,r){
-  let a = Float32Array.from({length:W*H}, (_,i) => src[i*4+3]/255), b = new Float32Array(W*H);
+function soften(src,W,H,r,flat){
+  let a = flat ? Float32Array.from(flat) : Float32Array.from({length:W*H}, (_,i) => src[i*4+3]/255), b = new Float32Array(W*H);
   r = Math.max(1,Math.round(r));
   const pass = (n,m,step,line) => { for (let j = 0; j < m; j++) { const o = j*line, at = k => a[o + Math.min(n-1,Math.max(0,k))*step]; let sum = 0;
     for (let k = -r; k <= r; k++) sum += at(k);
@@ -3186,39 +3186,45 @@ const rgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
 /* the slow parts (grain of each material, shape of each tooling) are kept, so a new colour or metal only has to be lit */
 const keepFew = (map,key,cap,make) => { let v = map.get(key); if (v) map.delete(key); else v = make(); map.set(key,v); if (map.size > cap) map.delete(map.keys().next().value); return v; };
 const hides = new Map(), tools = new Map(), grains = new Map(), lamps = new Map();
-function draw([mat,col,metal,eng], W, wantMat){
-  const H = W*690/480|0, s = 480/W;
-  const {mask,G,Q,D} = keepFew(tools, eng+W, phone ? 2 : 5, () => { const mask = engrave(eng,W), raw = mask.getContext("2d").getImageData(0,0,W,H).data;
-    return {mask, G:soften(raw,W,H,.8/s), Q:soften(raw,W,H,2/s), D:soften(raw,W,H,4.5/s)}; });
-  const {Z,T,sheen} = keepFew(hides, mat+W, phone ? 2 : 5, () => { const Z = new Float32Array(W*H), T = new Float32Array(W*H), sheen = new Float32Array(W*H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y*W+x, X = x*s, [h,t,g] = MATS[mat](X,y*s), hinge = Math.exp(-(((X-27)/5)**2));
-      Z[i] = h - hinge*5; T[i] = t; sheen[i] = g; }
+function draw([mat,col,metal,eng], W, wantMat, face){
+  const H = face ? face.H : W*690/480|0, s = 480/(face ? face.ref : W), tag = face ? face.key : "";
+  /* one finish for every face of the book (front, back, spine): same relief, shadow and gloss */
+  const ref = face ? face.ref : W, fine = ref > 320, croc = mat === "Crocodile";
+  const crisp = fine ? .45 : .8, k1 = fine ? ref/720 : 1, depth = fine ? (croc ? 1.4 : 1.12) : 1, ao = fine ? (croc ? .085 : .035) : 0, gloss = fine ? (croc ? 1.7 : 1.15) : 1;
+  const {mask,G,Q,D} = keepFew(tools, eng+W+tag, phone ? 2 : 5, () => { const mask = face ? face.mask : engrave(eng,W), raw = mask.getContext("2d").getImageData(0,0,W,H).data;
+    return {mask, G:soften(raw,W,H,crisp/s), Q:soften(raw,W,H,2/s), D:soften(raw,W,H,4.5/s)}; });
+  const {Z,T,sheen} = keepFew(hides, mat+W+tag, phone ? 2 : 5, () => { const Z = new Float32Array(W*H), T = new Float32Array(W*H), sheen = new Float32Array(W*H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y*W+x, X = x*s, [h,t,g] = MATS[mat](X + (face?.x0 || 0),y*s), hinge = Math.exp(-(((X - (face ? face.hinge ?? -99 : 27))/5)**2));
+      Z[i] = h - hinge*5 + (face && face.lift ? face.lift[y] : 0); T[i] = t; sheen[i] = g; }
     return {Z,T,sheen}; });
-  const {V,A} = keepFew(grains, W, 2, () => { const V = new Float64Array(W*H), A = new Float64Array(W*H);
+  const {V,A} = keepFew(grains, W+","+H, 2, () => { const V = new Float64Array(W*H), A = new Float64Array(W*H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { V[y*W+x] = noise(x*s/2.5,y*s/2.5); A[y*W+x] = noise(x*s/16,y*s/16); }
     return {V,A}; });
+  const o1 = Math.max(1,Math.round(k1)), slope = .36*k1*depth;
   const base = rgb(COLOR[col]), ramp = METAL[metal]?.map(rgb), blind = !ramp;
-  const lamp = tooled => keepFew(lamps, [mat, tooled ? eng+blind : "", W].join(), phone ? 3 : 6, () => {
+  const lamp = tooled => keepFew(lamps, [mat, tooled ? eng+blind : "", W, tag].join(), phone ? 3 : 6, () => {
     const L = new Float32Array(W*H), S = new Float32Array(W*H), P = new Float32Array(W*H), R = new Float32Array(W*H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const rim = Math.min(x, y, W-1-x, H-1-y)*s, i = y*W+x;
-      R[i] = Z[i]*(tooled && mat === "Crocodile" ? 1 - .85*clamp(Q[i]*2.6) : 1) - (rim < 9 ? (1-rim/9)**2*6 : 0) + (tooled ? (blind ? -G[i]*3.6 - Q[i]*2.4 - D[i]*1.4 : G[i]*3.2 + Q[i]*3.6 - D[i]*2.8) : 0); }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y*W+x, nx = (R[x ? i-1 : i] - R[x < W-1 ? i+1 : i])*.36, ny = (R[y ? i-W : i] - R[y < H-1 ? i+W : i])*.36, len = Math.sqrt(nx*nx + ny*ny + 1);
+      R[i] = Z[i]*(tooled && (croc || fine) ? 1 - (croc ? .85 : .7)*clamp(Q[i]*2.6) : 1) - (rim < 9 ? (1-rim/9)**2*6 : 0) + (tooled ? (blind ? -G[i]*3.6 - Q[i]*2.4 - D[i]*1.4 : G[i]*3.2 + Q[i]*3.6 - D[i]*2.8) : 0); }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y*W+x, nx = (R[x ? i-1 : i] - R[x < W-1 ? i+1 : i])*slope, ny = (R[y ? i-W : i] - R[y < H-1 ? i+W : i])*slope, len = Math.sqrt(nx*nx + ny*ny + 1);
       L[i] = (-.45*nx - .55*ny + .7)/len/.7; const q = Math.max(0,(-.25*nx - .3*ny + .92)/len), q8 = (q*q)*(q*q)*(q*q)*(q*q); S[i] = q8*q8*q8;
       /* a pressed shadow round the tooling makes the foil sit in the hide */
-      P[i] = tooled ? clamp((G[Math.max(0,i-2*W-2)] - G[i])*.55 + (G[Math.max(0,i-4*W-3)] - G[i])*.25 + (D[i] - G[i])*.45) : 0; }
-    return {L,S,P}; });
-  const paint = tooled => { const c = cv(W,H), g = c.getContext("2d"), im = g.createImageData(W,H), d = im.data, {L,S,P} = lamp(tooled), velvet0 = mat === "Velvet";
+      P[i] = tooled ? clamp((G[Math.max(0,i-o1*(2*W+2))] - G[i])*.55 + (G[Math.max(0,i-o1*(4*W+3))] - G[i])*.25 + (D[i] - G[i])*.45) : 0; }
+    /* the hollows between scales, grain and slubs hold shadow: depth you can see at any angle */
+    let O = null; if (ao) { const mean = soften(null,W,H,5/s,Z); O = Float32Array.from(Z, (z,i) => 1 + Math.max(-.5, Math.min(.16, (z - mean[i])*ao))); }
+    return {L,S,P,O}; });
+  const paint = tooled => { const c = cv(W,H), g = c.getContext("2d"), im = g.createImageData(W,H), d = im.data, {L,S,P,O} = lamp(tooled), velvet0 = mat === "Velvet";
     const depth = metal === "Silver" || metal === "White Gold" ? 1.15 : metal === "Platinum" ? .5 : .75;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = y*W+x, lit = L[i], spec = S[i], press = P[i], a = tooled ? G[i] : 0, fall = 1.14 - (x/W + y/H)*.14, light = (.45 + .55*lit + T[i])*fall, j = i*4;
-      let velvet = 0; if (velvet0) { const q = (x/W + y/H*.5 - .62)/.3; velvet = Math.exp(-q*q)*.55; }
+      const i = y*W+x, lit = L[i], spec = S[i], press = P[i], a = tooled ? G[i] : 0, xn = face?.x0 === undefined ? x/W : (x*s + face.x0)/480, fall = 1.14 - (xn + y/H)*.14, light = (.45 + .55*lit + T[i])*fall*(O ? O[i] : 1), j = i*4;
+      let velvet = 0; if (velvet0) { const q = (xn + y/H*.5 - .62)/.3; velvet = Math.exp(-q*q)*.55; }
       let k0 = 0, f = 0, lip = 0, age = 1, brush = 0;
       if (a && !blind) {
         const v = clamp(.34 + (lit-1)*depth + spec*.5 + Math.sin((x*s+y*s*.55)/47)*.2 + (V[i]-.5)*.16 + (fall-1))*2.999; k0 = v|0; f = v-k0;
         /* bright lip facing the lamp, dark lip turned away, and a little age in the foil */
-        lip = tooled ? (a - G[Math.max(0,i-W-1)])*90 : 0; age = 1 - Math.max(0,A[i]-.55)*.45;
+        lip = tooled ? (a - G[Math.max(0,i-o1*(W+1))])*90 : 0; age = 1 - Math.max(0,A[i]-.55)*.45;
         if (metal === "Platinum") brush = (noise(x*s/22,y*s/.9)-.5)*26; }
-      for (let k = 0; k < 3; k++) { const hide = base[k]*light*(1+velvet) + spec*sheen[i]*70;
+      for (let k = 0; k < 3; k++) { const hide = base[k]*light*(1+velvet) + spec*sheen[i]*70*gloss;
         d[j+k] = a ? hide*(1-a)*(1-press) + (blind ? base[k]*light*.6 + spec*95 : clamp((ramp[k0][k] + (ramp[k0+1][k]-ramp[k0][k])*f)*age + lip + brush + (metal === "Silver" ? spec*70 : 0), 0, 255))*a : hide*(1-press); }
       d[j+3] = 255;
     }
@@ -3231,7 +3237,8 @@ const facts = (col,metal) => { const base = rgb(COLOR[col]), pale = base[0]+base
   return {hue:COLOR[col], metal:m[2], foil:`linear-gradient(105deg,${m[1]},${m[3]} 22%,${m[2]} 38%,${m[1]} 52%,${m[3]} 72%,${m[2]})`}; };
 return {hash,noise,clamp,COLOR,METAL,MATS,ENG,engrave,draw,facts};
 }
-const {hash,noise,clamp,COLOR,METAL,MATS,ENG,draw,facts} = coverKit((w,h) => Object.assign(document.createElement("canvas"), {width:w, height:h}), matchMedia("(pointer:coarse)").matches);
+const {hash,noise,clamp,COLOR,METAL,MATS,ENG,engrave,draw,facts} = coverKit((w,h) => Object.assign(document.createElement("canvas"), {width:w, height:h}), matchMedia("(pointer:coarse)").matches);
+window.coverTools = {draw, engrave, kit:coverKit, tapping: () => [...jobs.values()].some(j => j.pri <= 1)};
 /* ---------- paper: tooth, fibres, age spots ---------- */
 const svg = body => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='360' height='360'>${body}</svg>`)}")`;
 const grain = (f,a,rgb=".35 .25 .12",oct=4) => { const [r,g,b] = rgb.split(" "); return svg(`<filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='${oct}' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 ${a} ${-a*.28}'/></filter><rect width='360' height='360' filter='url(#n)'/>`); };
@@ -3316,12 +3323,12 @@ tiles(q("papers"), [...Object.keys(PAPERS),"Glass"], (i,n) => { const p = PAPERS
   n => { if ((n === "Glass") !== q("glass").checked) q("glass").click(); paper(n === "Glass" ? store.get("paper") || "Original" : n); });
 
 const made = new Map();
-const HQ = (devicePixelRatio || 1) > 1 && (navigator.deviceMemory || 8) >= 4 ? 720 : 560;
-const phone = matchMedia("(pointer:coarse)").matches, SKETCH = 320;
+const HQ = (devicePixelRatio || 1) > 1 && (navigator.deviceMemory || 8) >= 4 && !matchMedia("(pointer:coarse)").matches ? 960 : 720;
+const phone = matchMedia("(pointer:coarse)").matches, SKETCH = 340;
 const jpg = c => `url(${c.toDataURL("image/jpeg",.95)})`;
 function cover(d, W=HQ){
   const id = [...d,W].join(); if (made.has(id)) return made.get(id);
-  if (W === HQ) try { const kept = JSON.parse(localStorage.getItem("coverArt")); if (kept?.id === id && (kept.v === 2 || !/^(Raw Silk|Crocodile),/.test(id))) { made.set(id, kept.out); return kept.out; } } catch {}
+  if (W === HQ) try { const kept = JSON.parse(localStorage.getItem("coverArt")); if (kept?.id === id && kept.v === 3) { made.set(id, kept.out); return kept.out; } } catch {}
   const c = draw(d, W, W > 200), out = {art:jpg(c.art), mat:c.mat ? jpg(c.mat) : "", mask:`url(${c.mask.toDataURL()})`, ...facts(d[1],d[2])};
   made.set(id,out); return out;
 }
@@ -3369,10 +3376,11 @@ function pump(){
     const free = hands.filter(h => !h.job); if (!free.length) break;
     let best, score = 1e9; const h = free[0];
     for (const j of jobs.values()) if (!j.busy) { const n = j.pri*10 - (h.mat === j.d[0] ? 2 : 0) - (h.eng === j.d[3] ? 1 : 0); if (n < score) { score = n; best = j; } }
-    if (!best || (best.pri > 1 && free.length < 2)) break;          // one helper always waits for your next tap
+    if (!best || (best.pri > 1 && (free.length < hands.length || window.bookFaces?.tapping()))) break;
     h.job = best; h.mat = best.d[0]; h.eng = best.d[3]; best.busy = true; h.w.postMessage({d:best.d, W:best.W});
   }
-  if (!jobs.size) idleHands = setTimeout(() => { hands.forEach(h => h.w.terminate()); hands = []; }, 40000);     // then give the memory back
+  if (jobs.size && hands.every(h => !h.job)) idleHands = setTimeout(pump, 250);
+  else if (!jobs.size) idleHands = setTimeout(() => { hands.forEach(h => h.w.terminate()); hands = []; }, 40000);     // then give the memory back
 }
 const SETS = {"Royal Amethyst":["Velvet","Royal Purple","Gold","Filigree"], "Blue & Gold":["Cloth","Blue","Gold","Scrollwork"], "Midnight Gilt":["Leather","Navy","Gold","Filigree"], "Antique Leather":["Worn leather","Tan","Gold","Scrollwork"],
   "Oxblood Library":["Leather","Oxblood","Gold","Rules"], "Modern Linen":["Linen","Sand","Blind","Rules"], "Emerald Velvet":["Velvet","Emerald","Silver","Filigree"], "Old Vellum":["Vellum","Ivory","Copper","Scrollwork"],
@@ -3398,7 +3406,7 @@ function remember(id, o){                     // the chosen cover is saved, so i
   clearTimeout(saving); saving = setTimeout(async () => {
     const data = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(`url(${r.result})`); r.readAsDataURL(b); });
     const out = {...o}; if (o.blobs) { out.art = await data(o.blobs.art); out.mat = await data(o.blobs.mat); out.mask = await data(o.blobs.mask); delete out.blobs; }
-    try { localStorage.setItem("coverArt", JSON.stringify({id, out, v:2})); } catch {} }, 700);
+    try { localStorage.setItem("coverArt", JSON.stringify({id, out, v:3})); } catch {} }, 700);
 }
 const BIND = ["Hardback","Antique cords","Paperback","Stitched"];
 function binding(){ const v = store.get("bind:" + key), n = BIND.includes(v) ? v : "Hardback"; if (q("closed").dataset.binding !== n) q("closed").dataset.binding = n; press(q("bind"), n); }
@@ -3420,17 +3428,24 @@ function dress(){
   const paint = o => { if (ticket !== asked) return;
     for (const k of ["art","mat","mask","hue","metal","foil"]) el.style.setProperty("--" + k, o[k]);
     el.style.setProperty("--titleface", d[3] === "Rules" ? "'Cormorant Garamond',serif" : "'IM Fell English',serif");
-    el.classList.add("dressed");
+    el.dataset.design = JSON.stringify(d); el.classList.add("dressed");
     try { localStorage.setItem("coverLast", JSON.stringify([title || "Read To Me", el.style.getPropertyValue("--titleface"), author])); } catch {} };
-  const put = o => { if (ticket !== asked) return; paint(o); remember(id,o); };
+  const B = window.bookFaces;
+  const put = (o,f) => { if (ticket !== asked) return; paint(o); if (f) B.apply(f); remember(id,o); };
   if (!el.classList.contains("dressed")) {                                 // first visit: a light copy at once, the sharp one right after
-    let have = made.has(id); try { have ||= JSON.parse(localStorage.getItem("coverArt"))?.id === id; } catch {}
+    let have = made.has(id); try { const k = JSON.parse(localStorage.getItem("coverArt")); have ||= k?.v === 3 && k.id === id; } catch {}
     if (have || noHelp) return put(cover(d)); }
-  if (made.has(id)) return put(made.get(id));
-  let sharp = false;
-  if (!document.body.classList.contains("studio")) {} else if (!noHelp && !made.has([...d,SKETCH].join())) want(d,SKETCH,0).then(o => ready(o).then(() => { if (!sharp && ticket === asked) paint(o); }));
-  else if (!noHelp) paint(made.get([...d,SKETCH].join()));
-  return want(d,HQ,0).then(o => ready(o).then(() => { sharp = true; put(o); }));
+  const front = W => want(d,W,0).then(o => ready(o).then(() => o));
+  const whole = (W,F) => Promise.all([front(W), B?.get(d,F,0)]);
+  if (made.has(id) && (!B || B.peek(d,B.FINE))) return put(made.get(id), B?.peek(d,B.FINE));
+  let sharp = false, proof = null;
+  if (document.body.classList.contains("studio") && !noHelp) {             // a quick proof of the whole book first
+    const o = made.get([...d,SKETCH].join()), f = B?.peek(d,SKETCH);
+    const show = (o,f) => { if (sharp || ticket !== asked) return; paint(o); if (f) B.apply(f); };
+    if (o && (!B || f)) show(o,f); else proof = whole(SKETCH,SKETCH).then(([o,f]) => show(o,f));
+  }
+  const finish = () => ticket === asked ? whole(HQ, B?.FINE).then(([o,f]) => { sharp = true; put(o,f); }) : undefined;
+  return proof ? proof.then(finish) : finish();
 }
 const keep = d => { store.set("cover:" + key, d); dress(); };
 const set = (k,v) => { const d = design(); d[k] = v; keep(d); swatches(); ahead(); };
@@ -3459,19 +3474,26 @@ function ahead(wait=60){
   clearTimeout(later); later = setTimeout(() => {
     if (!dlg.open || noHelp || !dlg.classList.contains("cover")) return;
     for (const j of jobs.values()) if (!j.busy && j.pri > 1) jobs.delete(j.id);
+    const B = noHelp ? null : window.bookFaces; B?.drop();
     const view = dlg.getBoundingClientRect(), list = [...dlg.querySelectorAll("#sets button,#p0 button,#p1 button,#p2 button,#p3 button")].map(b => { const r = b.getBoundingClientRect();
       return [r.bottom > view.top && r.top < view.bottom, specOf(b)]; }).sort((a,b) => b[0]-a[0]);
     for (const [seen,d] of list) if (!made.has([...d,HQ].join())) want(d,SKETCH,seen ? 2 : 2.4);      // a quick proof of every choice first
-    for (const [seen,d] of list.slice(0, phone ? 46 : 100)) want(d,HQ,seen ? 3 : 4);                  // then each one at full sharpness
+    for (const [seen,d] of list.slice(0, phone ? 24 : 48)) want(d,HQ,seen ? 3 : 4);                  // then each one at full sharpness
+    if (B) {                                                                             // spine and back for the same choices, and the other bindings
+      const near = list.filter(x => x[0]).slice(0, phone ? 8 : 30);
+      for (const b of BIND) { B.get(design(), SKETCH, 2, b); B.get(design(), B.FINE, 3, b); }
+      for (const [,d] of near) B.get(d, SKETCH, 2.2);
+      for (const [,d] of near.slice(0, phone ? 3 : 14)) B.get(d, B.FINE, 4);
+    }
   }, wait);
 }
-const near = e => { const b = e.target.closest?.("#sets button,#p0 button,#p1 button,#p2 button,#p3 button"); if (b && !noHelp) want(specOf(b),HQ,e.type === "pointerdown" ? 0 : 1); };
+const near = e => { const b = e.target.closest?.("#sets button,#p0 button,#p1 button,#p2 button,#p3 button"); if (b && !noHelp) { const d = specOf(b), p = e.type === "pointerdown" ? 0 : 1; want(d,SKETCH,p); want(d,HQ,p); window.bookFaces?.get(d,SKETCH,p); window.bookFaces?.get(d,window.bookFaces.FINE,1); } };
 dlg.addEventListener("pointerdown", near); dlg.addEventListener("pointerover", near);
 dlg.addEventListener("scroll", () => ahead(200), {passive:true});
 const use = b => { if (b) { key = b.key; title = b.title; const a = String(b.meta_?.author || "").trim(); author = a && "—" + a; return dress(); } };
 const show0 = show; show = b => { const r = show0(b); use(b); return r; };
 const saved0 = openSaved; openSaved = b => { use(b); return saved0(b); };
-try { const k = JSON.parse(localStorage.getItem("coverArt")); if (k?.v === 2) made.set(k.id, k.out); } catch {}
+try { const k = JSON.parse(localStorage.getItem("coverArt")); if (k?.v === 3) made.set(k.id, k.out); } catch {}
 const boot = () => { const first = dress();
   lastBook().then(use).catch(() => {}).then(() => Promise.all(["--art","--mat"].map(k => { const im = new Image(); im.src = q("closed").style.getPropertyValue(k).slice(4,-1); return im.decode().catch(() => {}); })))
     .then(() => Promise.race([Promise.all([first, document.fonts.ready]), new Promise(ok => setTimeout(ok, 4000))])).then(() => { document.documentElement.classList.add("ready"); setTimeout(() => window.paperReady(), 1300); }); };
@@ -3747,7 +3769,7 @@ function round(W, D){                  // bend the spine into a gentle arc of na
   spine.innerHTML = `<i class="under" style="left:0;width:100%;transform:translateZ(-1px)"></i>` + `<i class="cap head"></i><i class="cap tail"></i>`;
   for (const g of seg) { const e = document.createElement("div"); e.className = "strip";
     e.style.cssText = `left:${g.x-g.l/2-1}px;width:${g.l+2}px;transform:translateZ(${g.z}px) rotateY(${g.a}rad)`;
-    e.innerHTML = `<div class="wrap" style="left:${-run}px;width:${all}px"><span></span></div><u></u>`; run += g.l; spine.append(e);
+    e.innerHTML = `<div class="wrap" style="left:${1-run}px;width:${all}px"><span></span></div><u></u>`; run += g.l; spine.append(e);
     faces.push([e, [-Math.cos(g.a), 0, Math.sin(g.a)], e.querySelector("u"), .3]); }
   spine.style.setProperty("--b", b + "px");
 }
@@ -3890,6 +3912,168 @@ addEventListener("resize", () => { clearTimeout(redo); redo = setTimeout(() => {
 for (const e of closed.querySelectorAll(".scene .face h2, .scene .author")) new MutationObserver(() => box && title()).observe(e, {childList:true});
 addEventListener("keydown", e => { const d = {ArrowLeft:"left", ArrowRight:"right", ArrowUp:"up", ArrowDown:"down"}[e.key];
   if (!d || !box || leaving || /SELECT|INPUT/.test(e.target.tagName)) return; go(d); e.preventDefault(); e.stopPropagation(); }, true);
+})();
+</script>
+<!-- spine and back board, rendered by the same engine as the front: same hide, same foil, same light -->
+<style>
+#closed.faced #viewer .f.back .hide{background:var(--backart) center/100% 100%;transform:none;opacity:1}
+#closed.faced #viewer .f.back::before,#closed.faced #viewer .f.back .lustre{display:none}
+#closed #viewer .f.back{left:-3.5px;right:0}
+#closed.faced #viewer .f.back::after{box-shadow:inset -7px 0 7px -5px #ffffff38,inset -16px 0 14px -11px #0007,inset 0 0 18px #0006,inset 3px 0 3px #fff2}
+#closed.faced #viewer .wrap{background:linear-gradient(90deg,#0000 24%,#ffffff12 40%,#ffffff1a 47%,#0000 66%),linear-gradient(90deg,#0007,#0002 14%,#0000 34% 66%,#0002 86%,#0005),var(--spine) center/100% 100%}
+#closed.faced #viewer .wrap::before{display:none!important}
+#closed:is(.faced,.rimmed) #bulge{background:var(--rim) 0 0/100% 100%}
+#closed:is(.faced,.rimmed) #bulge::before{display:none}
+#closed.faced #viewer .wrap span,#closed.faced #viewer .spine span{visibility:hidden}
+#closed.faced #viewer .under{background:var(--spine) center/100% 100%}
+/* boards, joints and the ends of the spine are covered in the same leather or cloth */
+#closed.dressed #viewer .f.wall.rim{background:linear-gradient(#ffffff0d,#0004),var(--mat) center/cover}
+#closed.dressed #viewer .f.wall.lining,#closed.dressed #viewer .cap,#closed.dressed #viewer .f.core{background:linear-gradient(#0005,#0005),var(--mat) center/cover}
+</style>
+<script>
+(() => {
+const draw = (...a) => window.coverTools.draw(...a), engrave = (...a) => window.coverTools.engrave(...a);
+const closed = document.getElementById("closed"), coarse = matchMedia("(pointer:coarse)").matches, W = (devicePixelRatio || 1) > 1 && (navigator.deviceMemory || 8) >= 4 && !coarse ? 960 : 720, H = W*690/480|0;
+const canvas = (w,h) => Object.assign(document.createElement("canvas"), {width:w, height:h});
+let done = "", timer, turn = 0;
+const SP = {"Antique cords":.034, Stitched:.018, Paperback:.008};
+/* the spine gets its own fine grid: more pixels than the screen shows, as wide as its curve really is */
+const FINE = (devicePixelRatio || 1) > 1 && (navigator.deviceMemory || 8) >= 4 && !coarse ? 960 : 720;
+function spineFace(d, title, face, binding, mat, F){
+  const D = binding === "Paperback" ? .11 : .19, b = SP[binding] || .028, pt = i => [D*(1-Math.cos(Math.PI*i/10))/2, b*Math.sin(Math.PI*i/10)];
+  let arc = 0; for (let i = 0; i < 10; i++) { const [x0,z0] = pt(i), [x1,z1] = pt(i+1); arc += Math.hypot(x1-x0, z1-z0); }
+  const SW = Math.round(F*arc), H = F*690/480|0, croc = mat === "Crocodile";
+  const mask = canvas(SW,H), g = mask.getContext("2d"), lift = new Float32Array(H), u = SW/100;
+  g.fillStyle = "#fff";
+  const rule = (y,t) => g.fillRect(0, y - t/2, SW, t), diamond = (y,r) => { g.beginPath(); g.moveTo(SW/2,y-r*1.5); g.lineTo(SW/2+r,y); g.lineTo(SW/2,y+r*1.5); g.lineTo(SW/2-r,y); g.fill(); };
+  const plain = binding === "Paperback", cords = binding === "Antique cords";
+  if (d[3] !== "None") {
+    for (const y of [H*16/690, H*674/690]) { rule(y, 4*u); rule(y + (y < H/2 ? 7*u : -7*u), 1.5*u); }
+    if (!plain) for (const at of [.13,.79,.89]) { const y = H*at, half = (cords ? 8 : 5)*u;
+      for (let k = -half*2|0; k <= half*2; k++) if (y+k >= 0 && y+k < H) lift[y+k|0] = Math.max(0, Math.cos(k/half*Math.PI/4))*(cords ? 9 : 5);
+      rule(y - half*2.3, 1.6*u); rule(y + half*2.3, 1.6*u); }
+    for (const at of [.075,.84,.938]) { diamond(H*at, 7*u); for (const s of [-1,1]) { g.beginPath(); g.arc(SW/2 + s*19*u, H*at, 2.6*u, 0, 7); g.fill(); } }
+  }
+  g.save(); g.translate(SW/2, H*.46); g.rotate(Math.PI/2); g.textAlign = "center"; g.textBaseline = "middle";
+  let size = 40*u, text = title; const room = H*.56, font = () => g.font = `700 ${size}px ${face}`;
+  font(); while (g.measureText(text).width > room && size > 26*u) { size -= u; font(); }
+  if (g.measureText(text).width > room) { while (text && g.measureText(text + "…").width > room) text = text.slice(0,-1); text += "…"; }
+  g.fillText(text, 0, 0); g.restore();
+  return {SW, H, ref:F, key:["spine",title,face,binding,d[3],mat].join(), mask, lift, x0: croc ? 253 - arc*240 : -arc*480};
+}
+function backFace(d, F){
+  const H = F*690/480|0, mask = canvas(F,H), g = mask.getContext("2d"); g.translate(F,0); g.scale(-1,1); g.drawImage(engrave(d[3],F), 0, 0);
+  return {H, ref:F, key:"back"+d[3], mask, hinge:453};
+}
+const link = c => new Promise(ok => c.toBlob(b => ok(URL.createObjectURL(b)), "image/jpeg", .95));
+function faceHelper(){
+  const make = (w,h) => new OffscreenCanvas(w,h), kit = coverKit(make, PHONE);
+  onmessage = async ({data:{n,d,w,face}}) => { try {
+    const mask = make(face.mask.width, face.mask.height); mask.getContext("2d").drawImage(face.mask,0,0);
+    postMessage({n, art:await kit.draw(d, w, false, {...face, mask}).art.convertToBlob({type:"image/jpeg", quality:.95})});
+  } catch { postMessage({n, fail:true}); } };
+}
+const alone = !(window.Worker && window.OffscreenCanvas && window.createImageBitmap);
+let noHelp = alone, hands = [], rest, seq = 0;
+const tasks = new Set();
+const here = async t => { await new Promise(ok => setTimeout(ok, 30)); const [w,face] = t.build(); return link(draw(t.d, w, false, face).art); };
+function hire(){
+  const src = URL.createObjectURL(new Blob([`const PHONE = ${coarse};\n${window.coverTools.kit}\n(${faceHelper})();`], {type:"text/javascript"}));
+  hands = Array.from({length: coarse ? 2 : 3}, () => { const h = {w:new Worker(src), job:null};
+    h.w.onmessage = ({data}) => { const t = h.job; h.job = null; t.ok(data.fail ? here(t) : URL.createObjectURL(data.art)); pump(); };
+    h.w.onerror = () => { noHelp = true; const left = [...hands.map(x => x.job), ...tasks].filter(Boolean); hands.forEach(x => x.w.terminate()); hands = []; tasks.clear(); left.forEach(t => t.ok(here(t))); };
+    return h; });
+}
+const tapping = () => !!window.coverTools.tapping?.();
+function pump(){
+  clearTimeout(rest);
+  if (!hands.length && tasks.size) try { hire(); } catch { noHelp = true; tasks.forEach(t => t.ok(here(t))); tasks.clear(); return; }
+  for (;;) {
+    const free = hands.filter(h => !h.job); if (!free.length) break;
+    let best; for (const t of tasks) if (!best || t.pri < best.pri) best = t;
+    if (!best || (best.pri > 1 && (hands.some(h => h.job) || tapping()))) break;
+    const h = free[0], t = best; tasks.delete(t); h.job = t;
+    (async () => { const [w,face] = t.build(), mask = await createImageBitmap(face.mask);
+      h.w.postMessage({n:++seq, d:t.d, w, face:{...face, mask}}, [mask]); })().catch(() => { h.job = null; t.ok(here(t)); pump(); });
+  }
+  if (tasks.size && hands.every(h => !h.job)) rest = setTimeout(pump, 250);
+  else if (!tasks.size && hands.every(h => !h.job)) rest = setTimeout(() => { hands.forEach(h => h.w.terminate()); hands = []; }, 40000);
+}
+/* finished pictures are kept and already decoded, so a choice seen once, or prepared ahead, appears at once */
+const parts = new Map(), sets = new Map();
+let shownUrls = [];
+const decoded = async u => { const im = new Image(); im.src = u; await im.decode().catch(() => {}); return {url:u, im}; };
+function part(key, d, pri, build){
+  let p = parts.get(key);
+  if (p) { parts.delete(key); parts.set(key,p); if (p.task && pri < p.task.pri) { p.task.pri = pri; pump(); } return p.done; }
+  p = {}; parts.set(key,p);
+  p.done = new Promise(ok => { const t = {d:[...d], pri, build, key, ok}; p.task = t;
+    if (noHelp) ok(here(t)); else { tasks.add(t); pump(); } }).then(decoded).then(out => { p.out = out; p.task = null; trim(); return out; });
+  return p.done;
+}
+function trim(){
+  const cap = coarse ? 60 : 160;
+  for (const [key,p] of parts) { if (parts.size <= cap) break; if (!p.out || p.pins || shownUrls.includes(p.out.url)) continue;
+    parts.delete(key); for (const id of sets.keys()) if (sets.get(id).keys.includes(key)) sets.delete(id);
+    setTimeout(() => URL.revokeObjectURL(p.out.url), 1500); }
+}
+const faceOf = d => d[3] === "Rules" ? "'Cormorant Garamond',serif" : "'IM Fell English',serif";
+const nameOf = () => closed.querySelector(".scene .face h2").textContent;
+const idOf = (d, binding) => [d, nameOf(), binding].join();
+function get(d, F, pri, binding = closed.dataset.binding || "Hardback"){
+  const id = idOf(d,binding) + "@" + F, title = nameOf(), face = faceOf(d), design = [...d];
+  const keys = ["back," + design + "@" + F, "spine," + id];
+  if (sets.has(id) && !keys.every(k => parts.has(k))) sets.delete(id);
+  if (pri === 0) for (const t of tasks) if (t.pri === 0 && !keys.includes(t.key)) t.pri = 3;      // an older tap can wait
+  const made = sets.get(id);
+  const back = part(keys[0], design, pri, () => [F, backFace(design, F)]);
+  const spine = part(keys[1], design, pri, () => { const sf = spineFace(design, title, face, binding, design[0], F); return [sf.SW, sf]; });
+  if (made) return made.done;
+  const s = {keys}; sets.set(id,s);
+  const held = keys.map(k => parts.get(k)); held.forEach(p => p.pins = (p.pins || 0) + 1);
+  const free = () => held.forEach(p => p.pins--);
+  s.done = document.fonts.load(`700 40px ${face}`).catch(() => {}).then(() => Promise.all([back,spine])).then(async ([b,sp]) =>
+    s.out = {id:idOf(design,binding), back:b.url, spine:sp.url, rim:await edge(sp.url, binding)}).then(o => { free(); return o; }, e => { free(); sets.delete(id); throw e; });
+  return s.done;
+}
+const peek = (d, F) => sets.get(idOf(d, closed.dataset.binding || "Hardback") + "@" + F)?.out;
+function apply(f){                               // spine, back and closed edge change in one step
+  turn++; done = f.id; shownUrls = [f.back, f.spine];
+  const st = closed.style; st.setProperty("--backart", `url(${f.back})`); st.setProperty("--spine", `url(${f.spine})`); st.setProperty("--rim", `url(${f.rim})`); closed.classList.add("faced");
+  try { localStorage.setItem("coverRim", f.rim); } catch {}
+}
+function drop(){ for (const t of [...tasks]) if (t.pri > 1) { tasks.delete(t); parts.delete(t.key); for (const [id,s] of sets) if (s.keys.includes(t.key)) sets.delete(id); } }
+window.bookFaces = {get, peek, apply, drop, FINE, tapping: () => [...tasks, ...hands.map(h => h.job)].some(t => t && t.pri <= 1)};
+/* the closed book shows the very same spine, seen head-on: the front half of the curve, foreshortened */
+async function edge(url, binding){
+  const im = new Image(); im.src = url; await im.decode();
+  const flat = canvas(im.width, im.height), f = flat.getContext("2d"); f.drawImage(im,0,0);
+  const veil = stops => { const g = f.createLinearGradient(0,0,flat.width,0); for (const [at,c] of stops) g.addColorStop(at,c); f.fillStyle = g; f.fillRect(0,0,flat.width,flat.height); };
+  veil([[0,"#0007"],[.14,"#0002"],[.34,"#0000"],[.66,"#0000"],[.86,"#0002"],[1,"#0005"]]);              // the same two lights as the turning spine
+  veil([[0,"#fff0"],[.24,"#fff0"],[.4,"#ffffff12"],[.47,"#ffffff1a"],[.66,"#fff0"],[1,"#fff0"]]);
+  const D = binding === "Paperback" ? .11 : .19, b = SP[binding] || .028, N = 10;
+  const pt = i => [D*(1-Math.cos(Math.PI*i/N))/2, b*Math.sin(Math.PI*i/N)], run = [0];
+  for (let i = 0; i < N; i++) { const [x0,z0] = pt(i), [x1,z1] = pt(i+1); run.push(run[i] + Math.hypot(x1-x0, z1-z0)); }
+  const out = canvas(Math.max(8, Math.round(b*FINE*2)), im.height), g = out.getContext("2d"), per = out.width/b;
+  g.imageSmoothingQuality = "high";
+  for (let i = N/2; i < N; i++) { const x0 = (b - pt(i)[1])*per, x1 = (b - pt(i+1)[1])*per, u0 = run[i]/run[N]*flat.width, u1 = run[i+1]/run[N]*flat.width;
+    g.drawImage(flat, u0, 0, u1-u0, flat.height, x0, 0, x1-x0+.6, out.height); }
+  return out.toDataURL("image/jpeg", .93);
+}
+async function make(){
+  const d = JSON.parse(closed.dataset.design || "null"); if (!d) return;
+  const binding = closed.dataset.binding || "Hardback", id = idOf(d,binding); if (id === done) return;
+  const mine = ++turn, ready = peek(d, FINE); if (ready) return apply(ready);
+  let sharp = false;
+  if (document.body.classList.contains("studio")) get(d, 340, 0, binding).then(f => { if (!sharp && mine === turn) { apply(f); done = ""; turn = mine; } });
+  const f = await get(d, FINE, 0, binding); sharp = true;
+  if (mine === turn) apply(f);
+}
+const soon = wait => { clearTimeout(timer); timer = setTimeout(() => make().catch(e => console.warn("Cover faces", e)), wait); };
+new MutationObserver(() => soon(document.body.classList.contains("studio") ? 0 : 300)).observe(closed, {attributes:true, attributeFilter:["data-design","data-binding"]});
+new MutationObserver(() => soon(400)).observe(closed.querySelector(".scene .face h2"), {childList:true});
+try { const rim = localStorage.getItem("coverRim"); if (rim) { closed.style.setProperty("--rim", `url(${rim})`); closed.classList.add("rimmed"); } } catch {}
+soon(300);
 })();
 </script>
 </body>
