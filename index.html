@@ -408,6 +408,16 @@ button:focus-visible,select:focus-visible{outline:2px solid #5cbcf6;outline-offs
 .pop,#look,#shelf{scrollbar-width:thin;overscroll-behavior:contain}
 button,select{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 </style>
+<style>
+/* ---------- glowing text in dark mode: the same white paragraph as day and beige ---------- */
+body.tg.dark{--edge:color-mix(in srgb,var(--read) 55%,#021a2e)}
+body.tg.dark :is(#text,.leaf) span[data-n]{-webkit-text-stroke:.11em transparent;paint-order:stroke fill;transition:color 1.8s cubic-bezier(.4,0,.3,1),-webkit-text-stroke-color 1.8s cubic-bezier(.4,0,.3,1),text-shadow 1.8s ease,background-color 1.2s}
+body.tg.live.dark :is(#text,.leaf) p.para span[data-n]{color:#fff;-webkit-text-stroke-color:var(--edge);text-shadow:0 0 0 transparent;transition-delay:var(--d,0s)}
+body.tg.live.dark :is(#text,.leaf) p.para span[data-n].on{color:color-mix(in srgb,var(--read) 88%,#fff);background:none;-webkit-text-stroke-color:transparent;text-shadow:0 0 .18em color-mix(in srgb,var(--read) 55%,transparent);transition-duration:1.3s;transition-delay:0s}
+/* on a light paper the spoken sentence stays deep enough to read, as in day mode */
+body.tg.live.dark[data-paper]:not(.glass) :is(#text,.leaf) p.para span[data-n].on{color:color-mix(in srgb,var(--read) 86%,#000)}
+@media(prefers-reduced-motion:reduce){body.tg.dark :is(#text,.leaf) span[data-n]{transition:none}}
+</style>
 </head>
 <body>
 <div id="wall" aria-hidden="true"></div>
