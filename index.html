@@ -265,7 +265,7 @@ body{background:var(--desk)}#body,#stage{background:transparent}
 body:has(>#closed:not([hidden]):not(.landed))>:is(header,footer,#body){visibility:hidden}
 #closed.landed{pointer-events:none}
 #closed.landed>*{visibility:hidden}
-.scene{animation:arrive 1.1s cubic-bezier(.22,.8,.24,1) both}
+.scene{animation:arrive .45s cubic-bezier(.22,.8,.24,1) both}
 @keyframes arrive{from{opacity:0;translate:0 16px}}
 .book3,.lid{transition:transform 1.6s cubic-bezier(.6,0,.25,1)}
 .book3,#covmsg{transition:transform 1.6s cubic-bezier(.6,0,.25,1),opacity .5s ease}
@@ -418,6 +418,7 @@ body.tg.live.dark :is(#text,.leaf) p.para span[data-n].on{color:color-mix(in srg
 body.tg.live.dark[data-paper]:not(.glass) :is(#text,.leaf) p.para span[data-n].on{color:color-mix(in srgb,var(--read) 86%,#000)}
 @media(prefers-reduced-motion:reduce){body.tg.dark :is(#text,.leaf) span[data-n]{transition:none}}
 </style>
+<style>#closed.dressed .face.front{background:var(--art) center/100% 100%!important;box-shadow:inset 0 0 18px #0006,inset -3px 0 3px #fff2}#closed.dressed .board{background:var(--mat) center/cover!important}#closed.dressed .face.front::after{display:none}#closed.dressed .face.inside{box-shadow:inset -18px 0 24px -14px #0007,0 0 0 8px var(--hue)}#closed.dressed .face h2{background:var(--foil) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 1.5px 0 #000a) drop-shadow(0 -1px 0 #fff3);font-family:var(--titleface);font-weight:700;max-height:2.5em;overflow:hidden;line-height:1.2;max-width:80%;overflow-wrap:anywhere;animation:glide 8s ease-in-out infinite alternate}#closed.dressed .face.front>*{position:relative;z-index:1}</style>
 </head>
 <body>
 <div id="wall" aria-hidden="true"></div>
@@ -523,11 +524,12 @@ body.tg.live.dark[data-paper]:not(.glass) :is(#text,.leaf) p.para span[data-n].o
     <div class="board"></div>
     <div id="covmarks"></div>
     <div class="block"></div>
+    <i id="bulge" aria-hidden="true"></i><i id="pageedge" aria-hidden="true"></i>
     <div class="lid">
       <div class="face front">
         <h2>Read To Me</h2>
         <button class="plate" id="plate"><b>Add an EPUB, PDF or Word file</b><span>Drop it here or click to choose</span></button>
-        <div class="author">—Siddhanta Das</div>
+        <div class="author"></div>
         <div class="covbtns"><button id="covcont" hidden></button><button id="covlib">📚 Open the Library</button><button id="covpaste">➕ Paste text or link</button></div>
       </div>
       <div class="face inside"></div>
@@ -536,6 +538,10 @@ body.tg.live.dark[data-paper]:not(.glass) :is(#text,.leaf) p.para span[data-n].o
   <div id="covmsg" aria-live="polite"></div>
 </div>
 <dialog id="styles" aria-label="Choose a bookmark"><b>Choose your bookmark</b><div id="stylegrid"></div></dialog>
+<script>try { const k = JSON.parse(localStorage.getItem("coverArt")), l = JSON.parse(localStorage.getItem("coverLast") || "null"), el = document.getElementById("closed");
+if (k?.out?.art) { for (const n of ["art","mat","mask","hue","metal","foil"]) if (k.out[n]) el.style.setProperty("--" + n, k.out[n]);
+  if (l) { el.querySelector("h2").textContent = l[0]; el.querySelector("h2").classList.toggle("long", l[0].length > 12); el.style.setProperty("--titleface", l[1]); el.querySelector(".author").textContent = l[2] || ""; }
+  el.classList.add("dressed"); document.documentElement.classList.add("ready"); } } catch {}</script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -1001,7 +1007,10 @@ async function readDOCX(data){
   const chapters = [{name:"Document", paras:[]}], reader = collector(chapters, "Document");
   await reader.walk(doc.body, async src => src?.startsWith("data:") ? picture(await (await fetch(src)).blob()) : null);
   reader.settle();
-  return {chapters, pages:paginate(chapters), cover:null, estimated:true};
+  let meta = {};
+  try { const core = await (await JSZip.loadAsync(data)).file("docProps/core.xml")?.async("string");
+    if (core) meta = {author:clean(new DOMParser().parseFromString(core, "application/xml").getElementsByTagNameNS("*","creator")[0]?.textContent || "")}; } catch {}
+  return {chapters, pages:paginate(chapters), cover:null, meta, estimated:true};
 }
 function paginate(chapters){          // about 1800 characters to a page
   let chars = 0, pg = 1;
@@ -2768,9 +2777,9 @@ function wall(){
   $("wallmove").checked = moving;
   const was = document.body.classList.contains("walled");
   if (document.body.classList.toggle("walled", name !== "Plain") !== was) reflow();   // phones give the pattern a margin, so cut the pages again
+  const colour = store.get("wallcolor") !== false; $("wallcolor").checked = colour;
   if (name === "Plain") return el.style.cssText = "display:none";
-  const colour = store.get("wallcolor") !== false;
-  $("wallcolor").checked = colour; el.classList.toggle("mono", !colour); $("walls").classList.toggle("mono", !colour);
+  el.classList.toggle("mono", !colour); $("walls").classList.toggle("mono", !colour);
   for (const b of $("walls").children) if (b.title !== "Plain") b.firstChild.style.filter = colour ? "" : "grayscale(1)";
   el.style.cssText = "inset:0"; el.classList.add("live"); el.append(scenePic); el.style.filter = colour ? "" : "grayscale(1)";
   if (!calm && colour && (name === "Music" || name === "Diamonds"))     // these two also drift round the colour wheel
@@ -2802,7 +2811,7 @@ wall();
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Cormorant+Garamond:wght@500;700&family=UnifrakturMaguntia&display=swap" media="print" onload="this.media='all'">
 <style>
 #look{position:fixed;inset:0 0 0 auto;margin:0;width:380px;max-width:100%;height:100dvh;max-height:none;box-sizing:border-box;z-index:60;overflow-y:auto;overscroll-behavior:contain;border:0;border-left:1px solid #8885;border-radius:22px 0 0 22px;background:var(--card);color:var(--ink);padding:0 18px 28px;box-shadow:-20px 0 60px #0008}
-#look[open]{animation:slidein .65s cubic-bezier(.2,.8,.2,1)}@keyframes slidein{from{transform:translateX(100%)}}
+#look[open]{animation:slidein .48s cubic-bezier(.2,.8,.2,1)}@keyframes slidein{from{transform:translateX(100%)}}
 #look header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;background:var(--card);margin:0 -18px;padding:14px 18px;border:0;font:700 24px 'Cormorant Garamond',serif}
 #look h4{margin:20px 0 10px;font:700 19px 'Cormorant Garamond',serif;letter-spacing:.4px}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 8px}
@@ -2811,12 +2820,15 @@ wall();
 .tiles button:hover i{transform:translateY(-3px) scale(1.04)}
 .tiles button[aria-pressed=true] i{box-shadow:0 0 0 2px var(--card),0 0 0 4px #5cbcf6,0 6px 14px #0006;transform:scale(.96)}
 .tiles.book i{aspect-ratio:7/10;border-radius:3px 9px 9px 3px}.tiles.round i{border-radius:50%;width:78%}
-#closed{transition:opacity .7s,right .65s cubic-bezier(.2,.8,.2,1),bottom .65s cubic-bezier(.2,.8,.2,1)}#closed :is(.plate,.covbtns){transition:opacity .5s .2s,visibility 0s}
-body.studio #closed{right:380px}body.studio #closed :is(.plate,.covbtns){opacity:0;transition:opacity .3s,visibility 0s .3s}body.studio #closed :is(.plate,.covbtns),body.studio #covmsg{visibility:hidden}
+#closed{transition:opacity .7s,right .48s cubic-bezier(.2,.8,.2,1),bottom .48s cubic-bezier(.2,.8,.2,1)}
+body.studio #closed{right:380px}body.studio #covmsg{visibility:hidden}
 .book3{rotate:y 0deg}#closed .book3{transition:transform 1.8s,rotate .5s ease-out}
 @media(max-width:700px){#look{inset:auto 0 0 0;width:100%;height:56dvh;border-radius:22px 22px 0 0}#look[open]{animation-name:slideup}
- body.studio #closed{right:0;bottom:56dvh;--bh:36dvh;--bw:25dvh;--k:.5}body.studio #closed .face h2{display:block;font-size:22px}body.studio #closed .face .author{font-size:11px}}
+ body.studio #closed{right:0;bottom:56dvh;--bh:36dvh;--bw:25dvh;--k:.5}body.studio #closed .face h2{display:block;font-size:22px}body.studio #closed .face .author{font-size:11px}body.studio #closed .face h2{flex-shrink:0}}
 @keyframes slideup{from{transform:translateY(100%)}}
+#look.cover.wait[open]{animation:none;transform:translateX(100%)}
+#look.cover.wait.go[open]{animation:slidein .88s cubic-bezier(.65,0,.35,1);transform:none}
+@media(max-width:700px){#look.cover.wait[open]{transform:translateY(100%)}#look.cover.wait.go[open]{animation-name:slideup;transform:none}}
 body[data-paper]:not(.glass) #text .sheet.open,body[data-paper]:not(.glass) .leaf .sheet{background:var(--grain),radial-gradient(ellipse at center,transparent 58%,var(--edge)),var(--pc)!important;color:#2b2117;--ink:#2b2117;--bg:var(--pc);--dim:#6d5c45}
 body[data-paper]:not(.glass) .leaf .back{background:var(--grain),var(--pc)}
 body[data-paper]:not(.glass) :is(.ghost,#closed .block,#closed .face.inside){background:var(--grain),radial-gradient(ellipse at center,transparent 58%,var(--edge)),var(--pc)}
@@ -2934,6 +2946,7 @@ html body.beige.glass #text .sheet.open{background:
   <header><span id="looktitle"></span><button id="lookclose" aria-label="Close">✕</button></header>
   <h4>Paper</h4><div class="tiles" id="papers"></div><div id="glassslot" hidden></div>
   <h4>Cover sets</h4><div class="tiles book" id="sets"></div>
+  <h4>Binding</h4><div class="tiles book" id="bind"></div>
   <h4>Material</h4><div class="tiles" id="p0"></div>
   <h4>Colour</h4><div class="tiles round" id="p1"></div>
   <h4>Metal</h4><div class="tiles round" id="p2"></div>
@@ -2942,15 +2955,283 @@ html body.beige.glass #text .sheet.open{background:
 <script>
 (() => {
 const q = id => document.getElementById(id), dlg = q("look");
-const hash = (x,y) => { const s = Math.sin(x*127.1 + y*311.7) * 43758.5453; return s - Math.floor(s); };
+/* ---------- covers: each material is a height map, lit from the top left ---------- */
+function coverKit(cv, phone){
+const raw = (x,y) => { const s = Math.sin(x*127.1 + y*311.7) * 43758.5453; return s - Math.floor(s); };
+let seen;                                   // covers ask for the same grid points over and over: work each one out once
+const hash = (x,y) => { if ((x|0) !== x || (y|0) !== y || x < -2 || y < -2 || x > 1150 || y > 1150) return raw(x,y);
+  if (!seen) { seen = new Float64Array(1153*1153); setTimeout(() => seen = null, 8000); }
+  const i = (y+2)*1153 + x+2; return seen[i] || (seen[i] = raw(x,y)); };
 const clamp = (v,a=0,b=1) => v < a ? a : v > b ? b : v;
-function noise(x,y){ const a = Math.floor(x), b = Math.floor(y), u = x-a, v = y-b, s = t => t*t*(3-2*t), m = (p,r,t) => p + (r-p)*s(t);
-  return m(m(hash(a,b),hash(a+1,b),u), m(hash(a,b+1),hash(a+1,b+1),u), v); }
+function noise(x,y){ const a = Math.floor(x), b = Math.floor(y); let u = x-a, v = y-b; u = u*u*(3-2*u); v = v*v*(3-2*v);
+  const p = hash(a,b), r = hash(a,b+1), top = p + (hash(a+1,b)-p)*u; return top + (r + (hash(a+1,b+1)-r)*u - top)*v; }
 /* distance to the two nearest cell centres: the pebbles and creases of hide */
 function cells(x,y){ const a = Math.floor(x), b = Math.floor(y); let m = 9, n = 9;
-  for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const d = Math.hypot(a+i+hash(a+i,b+j)-x, b+j+hash(b+j,a+i+7)-y); if (d < m) { n = m; m = d; } else if (d < n) n = d; }
+  for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const u = a+i+hash(a+i,b+j)-x, v = b+j+hash(b+j,a+i+7)-y, d = Math.sqrt(u*u+v*v); if (d < m) { n = m; m = d; } else if (d < n) n = d; }
   return n - m; }
 
+/* ---------- covers: each material is a height map, lit from the top left ---------- */
+const COLOR = {"Royal Purple":"#47186f", Blue:"#1c467a", Navy:"#1d2741", Oxblood:"#601619", Tan:"#8f5a29", Emerald:"#0f4c37", Sand:"#b7a685", Ivory:"#dbcda8", Black:"#1b191b",
+  "Crimson Ruby":"#85102f", "Mulberry Wine":"#4f143c", "Antique Rose":"#9a525e", "Royal Saffron":"#b4620f", "Aged Walnut":"#4a2e1c", "Peacock Teal":"#0a5262", "Monsoon Indigo":"#2b2668"};
+const METAL = {Gold:["#4e3408","#a9781d","#e9bd55","#fff3bd"], Silver:["#1f2a38","#6f8299","#c4daf5","#ffffff"], Copper:["#431a0c","#93461f","#d98255","#ffd9bd"],
+  "Rose Gold":["#57241f","#a8655a","#e3a596","#ffe7dc"], "Antique Bronze":["#241806","#57421c","#977a3c","#dcc383"], Platinum:["#4a443c","#8f877a","#bcb5a8","#ece7dc"], Blind:null,
+  "Champagne Gold":["#463620","#a38456","#dcc290","#fff3d8"], "White Gold":["#403b2e","#989079","#dad3bc","#fffdf0"], "Aged Pewter":["#181b1d","#4a5155","#8a9397","#d0d8da"],
+  "Sapphire Foil":["#08153c","#1e42a2","#5a89ee","#d4e3ff"], "Ruby Foil":["#3a040c","#930e25","#e13a50","#ffcbd0"]};
+const MATS = {
+  Leather:(x,y) => [Math.min(cells(x/8,y/8),.5)*3.4 + noise(x/2,y/2)*.5, (noise(x/60,y/60)-.5)*.22, .3],
+  "Worn leather":(x,y) => { const scuff = Math.max(0,noise(x/34,y/34)-.52), edge = Math.max(0,Math.hypot(x/240-1,y/345-1)-.85), crack = Math.max(0,.09-cells(x/34+noise(x/20,y/20),y/46))*11;
+    return [Math.min(cells(x/7,y/7),.45)*2.6 - crack*1.3 + noise(x/2,y/2)*.5, scuff*.9 + edge*.55 - crack*.18 + (noise(x/90,y/90)-.5)*.35, .2]; },
+  Cloth:(x,y) => { const w = Math.sin(x*1.25)*Math.sin(y*1.25); return [w*.9 + noise(x/2,y/9)*.6, w*.05 + (noise(x/1.5,y/12)-.5)*.12, .05]; },
+  Linen:(x,y) => { const a = noise(x/2,y/30), b = noise(x/30,y/2); return [(a+b)*1.5 + Math.sin(x*1.6)*.25 + Math.sin(y*1.6)*.25, (a+b-1)*.26, .04]; },
+  Velvet:(x,y) => [hash(x|0,y|0)*.55, (noise(x/95,y/170)-.5)*.75 + (noise(x/28,y/44)-.5)*.2 + (hash(y|0,x|0)-.5)*.16, 0],
+  Vellum:(x,y) => [noise(x/14,y/14)*.9 + (hash(x/3|0,y/3|0) > .93 ? -.5 : 0), (noise(x/45,y/70)-.5)*.34 + (noise(x/9,y/30)-.5)*.1, .16],
+  /* slubbed silk: uneven weft threads, thick knots here and there, a fine warp and a soft travelling sheen */
+  "Raw Silk":(x,y) => { const Y = y + (noise(x/46,y/31)-.5)*3.4, thread = noise(x/34,Y/2.7), fine = noise(x/9,Y/1.6+40), warp = noise(x/1.9,Y/8);
+    const knot = Math.max(0, noise(x/21+7,Y/3.3) - .6)*2.5, gleam = Math.sin((x*.9 + y*.55)/58 + noise(x/120,y/150)*5);
+    return [thread*1.25 + fine*.4 + warp*.3 + knot*1.7, (thread-.5)*.17 + (fine-.5)*.08 + (warp-.5)*.07 + knot*.1 + gleam*.13 + gleam*(thread-.5)*.12, .27]; },
+  Suede:(x,y) => [noise(x/2,y/2)*.8 + noise(x/5,y/5)*.45, (noise(x/34,y/42)-.5)*.42 + (noise(x/9,y/11)-.5)*.17 + (noise(x/2,y/3)-.5)*.1, 0],
+  /* belly hide: broad squared scales down the middle, smaller ones toward the edges, deep creases between */
+  Crocodile:(x,y) => {
+    const u = x - 253 + (noise(x/61,y/47)-.5)*22 + (noise(x/17,y/15)-.5)*5 + Math.sin(y/97+1)*6, side = Math.abs(u), band = side < 112 ? 0 : side < 178 ? 1 : 2, left = u < 0 ? 7 : 0;
+    const wide = [56,36,23][band], tall = [37,27,19][band], from = [-112,112,178][band], v = y + (noise(x/53+9,y/39)-.5)*17 + (noise(x/15,y/13+4)-.5)*4.5 + Math.sin(u/74)*9 + band*11;
+    const across = band ? side - from : u - from;                                  // mirrored on the two flanks
+    const edgeY = k => (k + (hash(k+40,band*7+left+3)-.5)*.34)*tall;
+    let r = Math.floor(v/tall); if (v < edgeY(r)) r--; else if (v >= edgeY(r+1)) r++;
+    const shift = band ? (r&1)*.5 : (hash(r+40,left+91)-.5)*.3, edgeX = k => (k + shift + (hash(k+40,r+60+band*97+left)-.5)*(band ? .36 : .24))*wide;
+    let c = Math.floor(across/wide - shift); if (across < edgeX(c)) c--; else if (across >= edgeX(c+1)) c++;
+    let x0 = edgeX(c), x1 = edgeX(c+1); if (band < 2) { x0 = Math.max(x0,0); x1 = Math.min(x1, band ? 66 : 224); } else x0 = Math.max(x0,0);
+    const y0 = edgeY(r), y1 = edgeY(r+1), hw = Math.max(3,(x1-x0)/2), hh = (y1-y0)/2, a = across - (x0+x1)/2, b = v - (y0+y1)/2;
+    /* distance in from the scale's rounded outline */
+    const rr = Math.min(hw,hh)*.62, qx = Math.abs(a) - hw + rr, qy = Math.abs(b) - hh + rr;
+    const inside = rr - Math.hypot(Math.max(qx,0), Math.max(qy,0)) - Math.min(Math.max(qx,qy),0) + (noise(x/7,y/7)-.5)*2.6 + (noise(x/2.6,y/2.6)-.5)*.8;
+    const rise = clamp(inside/(Math.min(hw,hh)*.55)), dome = Math.sqrt(rise*(2-rise)), crease = 1 - clamp((inside+.1)/1.5);
+    const tone = hash(c+50, r+50+band*31+left) - .5, pa = a/hw - .04, pb = b/hh - .5, pore = band < 2 ? Math.max(0, 1 - (pa*pa*hw*hw + pb*pb*hh*hh)/2.6) : 0;
+    const slant = -(a/hw*.45 + b/hh*.75);                                          // each scale catches the lamp on its upper side
+    const wrinkle = Math.max(0, noise(x/3.1+noise(x/11,y/11)*3, y/7) - .6)*(1 - dome*.75), crack = Math.max(0, .075 - cells(x/6.5,y/6.5))*5*(1 - dome*.5), grain = noise(x/1.7,y/1.7) - .5;
+    return [dome*[5.2,4.3,3.4][band] + noise(x/13,y/13)*1.2*dome - crease*.9 - pore - wrinkle*1.8 - crack + grain*.4,
+      tone*.11 - crease*.24 - pore*.12 - wrinkle*.22 - crack*.2 + (rise-.62)*.16 + slant*.075*dome + grain*.07 + (noise(x/80,y/95)-.5)*.26, .42 + .5*dome*(1-crease)*(.65 + noise(x/9,y/9)*.7)]; },
+  Shagreen:(x,y) => { const c = cells(x/5.2,y/5.2); return [Math.min(c,.55)*3.6 + noise(x/2,y/2)*.3, (Math.min(c,.6)-.3)*.34 + (noise(x/60,y/60)-.5)*.2, .46]; },
+  Marbled:(x,y) => { const warp = noise(x/62,y/62)*7 + noise(x/21,y/21)*2.2, wave = Math.sin(x/44 + y/96 + warp*1.5), vein = Math.max(0,1 - Math.abs(wave)*5.5), thin = Math.max(0,1 - Math.abs(Math.sin(y/31 - x/70 + warp*2.3))*9);
+    return [noise(x/3,y/3)*.4, wave*.17 + vein*.55 + thin*.3 + (noise(x/8,y/8)-.5)*.12, .2]; }};
+const ENG = ["Scrollwork","Filigree","Celtic Knot","Art Deco","Botanical Vine","Celestial","Gothic Arch","Rules","Lotus Mandala","Paisley","Peacock Feather","Mughal Jaali","Compass Rose","Laurel Wreath","Sunburst","None"];
+function engrave(kind,W){
+  const c = cv(W, W*690/480|0), g = c.getContext("2d"); g.scale(W/480,W/480); g.strokeStyle = g.fillStyle = "#fff"; g.lineCap = g.lineJoin = "round";
+  if (kind === "None") return c;
+  const box = (i,w) => { g.lineWidth = w; g.strokeRect(42+i, 16+i, 422-2*i, 658-2*i); };
+  const dot = (x,y,r) => { g.beginPath(); g.arc(x,y,r,0,7); g.fill(); };
+  const gem = (x,y,r) => { g.beginPath(); g.moveTo(x,y-r*1.5); g.lineTo(x+r,y); g.lineTo(x,y+r*1.5); g.lineTo(x-r,y); g.fill(); };
+  box(0,5); box(10,1.6);
+  if (kind === "Rules") { box(24,1.2); box(30,3); for (const x of [57,449]) for (const y of [31,659]) { g.clearRect(x-15,y-15,30,30); g.lineWidth = 2; g.strokeRect(x-13,y-13,26,26); gem(x,y,6); }
+    for (const y of [70,620]) { g.fillRect(150,y,206,2); gem(253,y+1,8); dot(136,y+1,3); dot(370,y+1,3); } return c; }
+  const leaf = (x,y,a,l) => { g.save(); g.translate(x,y); g.rotate(a); g.beginPath(); g.moveTo(0,0); g.quadraticCurveTo(l/2,-l/2.6,l,0); g.quadraticCurveTo(l/2,l/2.6,0,0); g.fill(); g.globalCompositeOperation = "destination-out"; g.lineWidth = 1; g.beginPath(); g.moveTo(2,0); g.lineTo(l*.75,0); g.stroke(); g.restore(); };
+  const path = (w,pts) => { g.lineWidth = w; g.beginPath(); pts.forEach((p,k) => g[k ? "lineTo" : "moveTo"](...p)); g.stroke(); };
+  const corners = f => { for (const [sx,sy] of [[1,1],[-1,1],[1,-1],[-1,-1]]) { g.save(); g.translate(sx > 0 ? 58 : 448, sy > 0 ? 32 : 658); g.scale(sx,sy); f(); g.restore(); } };
+  const ring = (x,y,r,w=2) => { g.lineWidth = w; g.beginPath(); g.arc(x,y,r,0,7); g.stroke(); };
+  const star = (x,y,r,n=8) => { g.beginPath(); for (let k = 0; k < n*2; k++) { const a = k*Math.PI/n - Math.PI/2, d = k%2 ? r*.36 : r; g.lineTo(x+Math.cos(a)*d, y+Math.sin(a)*d); } g.fill(); };
+  const curl = (x,y,r,t0,dir) => { g.beginPath(); for (let t = 0; t <= 1; t += .02) { const a = t0 + dir*t*9, k = r*(1-.82*t); g.lineTo(x + Math.cos(a)*k, y + Math.sin(a)*k); } g.stroke(); dot(x+Math.cos(t0+dir*9)*r*.18, y+Math.sin(t0+dir*9)*r*.18, kind === "Filigree" || kind === "Paisley" || kind === "Mughal Jaali" ? 2 : 3); };
+  const mirror = f => { for (const m of [1,-1]) { g.save(); g.translate(253,0); g.scale(m,1); f(m); g.restore(); } };
+  const bez = (w,p) => { g.lineWidth = w; g.beginPath(); g.moveTo(p[0],p[1]); for (let k = 2; k < p.length; k += 6) g.bezierCurveTo(...p.slice(k,k+6)); g.stroke(); };
+  /* a pointed petal, outlined, with a filled heart */
+  const petal = (x,y,a,l,wd,lw=2) => { g.save(); g.translate(x,y); g.rotate(a); g.lineWidth = lw; g.beginPath(); g.moveTo(0,0); g.bezierCurveTo(l*.3,-wd,l*.7,-wd*.7,l,0); g.bezierCurveTo(l*.7,wd*.7,l*.3,wd,0,0); g.stroke();
+    g.beginPath(); g.moveTo(l*.18,0); g.quadraticCurveTo(l*.45,-wd*.4,l*.74,0); g.quadraticCurveTo(l*.45,wd*.4,l*.18,0); g.fill(); g.restore(); };
+  if (kind === "Lotus Mandala") {
+    box(20,1.4);
+    corners(() => { for (const [r,lw] of [[20,3],[52,2],[58,1]]) { g.lineWidth = lw; g.beginPath(); g.arc(0,0,r,0,1.571); g.stroke(); }
+      for (let k = 0; k < 5; k++) { const a = .16 + k*.3135; petal(Math.cos(a)*23,Math.sin(a)*23,a,27,9,1.6); petal(Math.cos(a)*60,Math.sin(a)*60,a,k%2 ? 24 : 38,k%2 ? 7 : 10); }
+      for (let k = 0; k < 9; k++) { const a = .09 + k*.174; dot(Math.cos(a)*(k%2 ? 90 : 105), Math.sin(a)*(k%2 ? 90 : 105), k%2 ? 2 : 2.8); } dot(7,7,5); });
+    const bloom = (y,d) => { for (const [a,l,wd] of [[0,54,17],[.55,50,15],[1.08,44,13],[1.62,36,10]]) for (const m of a ? [1,-1] : [1]) petal(253+m*a*9, y, -d*(1.571 - m*a), l, wd, 2.2);
+      mirror(() => { bez(2.4,[0,y+d*8, 30,y+d*16, 62,y-d*6, 96,y+d*4]); leaf(62,y+d*6,d*.5,20); dot(104,y+d*3,3.4); }); gem(253,y+d*19,6); };
+    bloom(106,1); bloom(592,-1);
+    for (const x of [72,434]) { for (let y = 190; y <= 500; y += 15.5) dot(x,y,y%62 < 40 ? 2 : 3); for (const y of [182,345,508]) { for (let k = 0; k < 6; k++) petal(x,y,k*1.047 + .524,13,5,1.2); dot(x,y,3); } }
+    return c; }
+  if (kind === "Paisley") {
+    box(20,1.4);
+    const boteh = (x,y,a,k,flip=1) => { g.save(); g.translate(x,y); g.rotate(a); g.scale(k*flip,k);
+      const shape = () => { g.beginPath(); g.moveTo(16,-34); g.bezierCurveTo(2,-38,-6,-24,-14,-8); g.bezierCurveTo(-28,16,-14,34,4,34); g.bezierCurveTo(24,34,30,14,22,-2); g.bezierCurveTo(16,-13,6,-20,9,-27); g.bezierCurveTo(11,-31,15,-30,16,-34); };
+      g.lineWidth = 2.6/k; shape(); g.stroke(); g.save(); g.translate(2,5); g.scale(.68,.68); g.lineWidth = 1.8/k; shape(); g.stroke(); g.restore();
+      for (let j = 0; j < 6; j++) petal(3,13,j*1.047,11,4,1.1/k); dot(3,13,2.6); for (let j = 0; j < 4; j++) dot(6+j*1.6, -j*5.5 - 1, 2.2 - j*.35);
+      for (let j = 0; j < 11; j++) { const t = .5 + j*.34; dot(3 + Math.cos(t)*30, 9 + Math.sin(t)*31, 1.5); } g.restore(); };
+    corners(() => { boteh(38,40,-.75,1.05); curl(86,22,15,2.6,-1); curl(20,90,15,2.1,1); leaf(70,42,.2,20); leaf(40,74,1.35,20); dot(92,48,3); dot(46,100,3); });
+    mirror(() => { boteh(34,86,1.9,.95); bez(2,[68,76, 96,56, 100,42, 112,40]); leaf(92,62,-.5,17); });
+    mirror(() => boteh(34,606,1.25,.95)); dot(253,66,5); gem(253,100,8); gem(253,622,9);
+    for (const [x,d] of [[78,1],[428,-1]]) { const pts = []; for (let y = 165; y <= 525; y += 4) pts.push([x+Math.sin(y/30)*9*d, y]); path(2,pts);
+      for (let y = 195, n = 0; y < 510; y += 47, n++) boteh(x + Math.sin(y/30)*9*d + (n%2 ? 9 : -9)*d, y, n%2 ? .5*d : -.5*d, .42, (n%2 ? 1 : -1)*d); }
+    return c; }
+  if (kind === "Peacock Feather") {
+    box(20,1.4);
+    /* the eye: a soft crown of barbs, two rings and a heart-shaped pupil */
+    const eye = (x,y,a,k) => { g.save(); g.translate(x,y); g.rotate(a); g.scale(k,k);
+      for (let j = -10; j <= 10; j++) { const t = -1.571 + j*.25, r = 40 - Math.abs(j)*.7; bez(2.1,[Math.cos(t)*19,Math.sin(t)*23-4, Math.cos(t)*26,Math.sin(t)*30-5, Math.cos(t-.04)*r*.92,Math.sin(t)*r-6, Math.cos(t-.12)*r,Math.sin(t)*r*1.1-7]); dot(Math.cos(t-.12)*(r+1),Math.sin(t)*r*1.1-9,1.7); }
+      g.lineWidth = 3.6; g.beginPath(); g.ellipse(0,-3,17,22,0,0,7); g.stroke();
+      g.beginPath(); g.ellipse(0,0,11,14,0,0,7); g.fill();
+      g.globalCompositeOperation = "destination-out"; g.beginPath(); g.moveTo(0,-4); g.bezierCurveTo(9,-12,13,3,0,10); g.bezierCurveTo(-13,3,-9,-12,0,-4); g.fill(); g.globalCompositeOperation = "source-over";
+      g.beginPath(); g.ellipse(0,2,3.6,4.8,0,0,7); g.fill(); g.restore(); };
+    /* a feather: a curved quill clothed in fine barbs, ending in its eye */
+    const plume = (x0,y0,cx,cy,x1,y1,k) => { const P = t => [(1-t)*(1-t)*x0 + 2*t*(1-t)*cx + t*t*x1, (1-t)*(1-t)*y0 + 2*t*(1-t)*cy + t*t*y1];
+      path(3.2,Array.from({length:25},(_,n) => P(n/24)));
+      for (let n = 3; n < 22; n++) { const [x,y] = P(n/24), [u,v] = P((n+1)/24), a = Math.atan2(v-y,u-x); for (const side of [1,-1]) { const t = a + side*.62, l = 13 + Math.sin(n/22*3.14)*13;
+        bez(1.8,[x,y, x+Math.cos(t)*l*.45,y+Math.sin(t)*l*.45, x+Math.cos(t-side*.22)*l*.8,y+Math.sin(t-side*.22)*l*.8, x+Math.cos(t-side*.42)*l,y+Math.sin(t-side*.42)*l]); } }
+      eye(x1,y1,Math.atan2(y1-cy,x1-cx)+1.571,k); };
+    mirror(() => { plume(4,650, 150,628, 168,452, .9); plume(4,652, 120,668, 148,578, .78); });
+    plume(253,652, 253,625, 253,562, 1);
+    g.save(); g.translate(253,32); g.scale(.76,.76); g.translate(-253,-32);
+    mirror(() => { bez(2.6,[0,124, 40,150, 112,126, 108,96]); plume(0,122, 34,96, 66,86, .66); plume(0,124, 70,116, 132,76, .58); });
+    plume(253,122, 253,108, 253,82, .86); gem(253,140,8); g.restore();
+    for (const x of [72,434]) { for (let y = 215; y <= 395; y += 45) { eye(x,y+22,0,.3); } path(1.6,[[x,185],[x,200]]); dot(x,178,3.4); }
+    corners(() => { curl(20,20,15,3.9,1); leaf(32,10,.08,22); leaf(10,32,1.48,22); dot(46,22,2.6); dot(22,46,2.6); });
+    return c; }
+  if (kind === "Mughal Jaali") {
+    box(52,1.6);
+    const star8 = (x,y,r) => { g.lineWidth = 1.7; for (const a of [0,.785]) { g.save(); g.translate(x,y); g.rotate(a); g.strokeRect(-r*.707,-r*.707,r*1.414,r*1.414); g.restore(); } dot(x,y,2.6); };
+    const link = (x,y) => { gem(x,y,3.4); };
+    for (let k = 0; k <= 11; k++) { const x = 72 + k*362/11; star8(x,46,13); star8(x,644,13); if (k < 11) { link(x+362/22,46); link(x+362/22,644); } }
+    for (let k = 1; k < 18; k++) { const y = 46 + k*598/18; star8(72,y,13); star8(434,y,13); }
+    for (let k = 0; k < 18; k++) { link(72,46+(k+.5)*598/18); link(434,46+(k+.5)*598/18); }
+    /* the cusped arch of a palace window */
+    const arch = (inset,lw) => mirror(() => { g.lineWidth = lw; g.beginPath(); g.moveTo(159-inset,170);
+      g.quadraticCurveTo(157-inset,138-inset*.4,135-inset,130+inset*.6); g.quadraticCurveTo(128-inset,104+inset,101-inset,100+inset); g.quadraticCurveTo(92-inset*.8,76+inset,62-inset*.5,78+inset); g.quadraticCurveTo(44,56+inset,0,70+inset*1.2); g.stroke(); });
+    arch(0,3.6); arch(9,1.5); mirror(() => { for (const y of [176,188]) dot(155,y,3); curl(130,96,13,.4,1); leaf(112,84,-.4,20); });
+    for (let j = 0; j < 8; j++) petal(253,108,j*.785,21,7,1.4); dot(253,108,5); gem(253,134,5);
+    mirror(() => { bez(2.2,[0,596, 30,566, 74,618, 128,596]); curl(132,606,11,-1.6,1); leaf(52,600,-.6,18); });
+    for (let j = 0; j < 5; j++) petal(253,610,-1.571 + (j-2)*.55,36 - Math.abs(j-2)*6,9,1.6); dot(253,620,4);
+    return c; }
+  if (kind === "Compass Rose") {
+    box(20,1.2);
+    const rose = (x,y,R) => { for (const [n,off,r,wd] of [[4,0,R,.16],[4,.785,R*.7,.14],[8,.393,R*.46,.09]]) for (let k = 0; k < n; k++) { const a = off + k*6.283/n - 1.571, tip = [x+Math.cos(a)*r, y+Math.sin(a)*r];
+          g.beginPath(); g.moveTo(x,y); g.lineTo(x+Math.cos(a-.6)*r*wd*1.7, y+Math.sin(a-.6)*r*wd*1.7); g.lineTo(...tip); g.fill(); path(1.2,[[x,y],[x+Math.cos(a+.6)*r*wd*1.7, y+Math.sin(a+.6)*r*wd*1.7],tip]); }
+      ring(x,y,R*.6,1.8); ring(x,y,R*.82,1); for (let k = 0; k < 48; k++) { const a = k*.1309, r = k%6 ? R*.87 : R*.91; path(1,[[x+Math.cos(a)*R*.82,y+Math.sin(a)*R*.82],[x+Math.cos(a)*r,y+Math.sin(a)*r]]); }
+      g.globalCompositeOperation = "destination-out"; dot(x,y,R*.11); g.globalCompositeOperation = "source-over"; ring(x,y,R*.11,1.6); dot(x,y,R*.045); };
+    rose(253,82,50); rose(253,612,34);
+    mirror(() => { for (const [y,d] of [[612,1],[622,-1]]) path(1.8,Array.from({length:33},(_,k) => [44+k*4, y+Math.sin(k/2.6)*5*d])); star(100,66,9,4); star(146,46,6,4); star(132,96,4,4); });
+    for (const x of [72,434]) { for (const off of [0,3.14]) path(2.2,Array.from({length:101},(_,k) => [x+Math.sin(k/5+off)*6, 160+k*3.8])); for (const y of [152,350,548]) { ring(x,y,9,2); star(x,y,7,4); } }
+    corners(() => { rose(24,24,26); g.lineWidth = 2; g.beginPath(); g.arc(8,8,62,0,1.571); g.stroke(); dot(58,50,3); dot(50,58,3); });
+    return c; }
+  if (kind === "Laurel Wreath") {
+    box(20,1.4);
+    mirror(() => { const pts = []; for (let k = 0; k <= 40; k++) { const t = k/40; pts.push([20 + Math.sin(t*1.571)*150, 632 - (1-Math.cos(t*1.571))*420]); } path(3,pts);
+      for (let k = 2; k < 40; k += 2) { const [x,y] = pts[k], [u,v] = pts[k-1], a = Math.atan2(y-v,x-u), l = 30 - k*.32; leaf(x,y,a-.62,l); leaf(x,y,a+.62,l); if (k%8 === 4) { dot(x+Math.cos(a-1.57)*9, y+Math.sin(a-1.57)*9, 3.2); } }
+      leaf(170,212,-1.62,19);
+      bez(3.4,[0,632, 18,652, 40,640, 52,664]); bez(3.4,[4,634, -2,650, 12,652, 14,668]); });
+    ring(253,632,7,3); dot(253,632,3);
+    /* the victor's medal at the head of the book */
+    g.save(); g.translate(253,36); g.scale(.72,.72); g.translate(-253,-36);
+    ring(253,94,34,4); ring(253,94,26,1.6); star(253,94,21,5); 
+    mirror(() => { const pts = []; for (let k = 0; k <= 12; k++) { const a = 1.571 - k*.19; pts.push([Math.cos(a)*52, 94 + Math.sin(a)*52]); } path(2.6,pts);
+      for (let k = 1; k <= 12; k += 2) { const [x,y] = pts[k], a = -k*.19; leaf(x,y,a-.5,19); leaf(x,y,a+.5,19); }
+      bez(2.4,[40,146, 70,162, 96,128, 128,140]); curl(136,136,10,2.6,-1); leaf(88,143,-.5,18); });
+    dot(253,146,5); gem(253,164,6); dot(253,50,4.5); g.restore();
+    corners(() => { star(22,22,17,4); curl(58,18,12,2.6,-1); curl(18,58,12,2.1,1); });
+    return c; }
+  if (kind === "Sunburst") {
+    box(20,1.4);
+    const sun = (y,d,R) => { for (let k = 0; k <= 24; k++) { const a = k*Math.PI/24, long = k%2 === 0, r = long ? R : R*.72, x = Math.cos(a), v = Math.sin(a)*d;
+          if (long) { g.beginPath(); g.moveTo(253+x*36-v*d*2.6, y+v*36+x*d*2.6); g.lineTo(253+x*r, y+v*r); g.lineTo(253+x*36+v*d*2.6, y+v*36-x*d*2.6); g.fill(); } else path(1.3,[[253+x*36,y+v*36],[253+x*r,y+v*r]]); }
+      for (const [r,lw] of [[14,4],[23,2],[31,3.4]]) { g.lineWidth = lw; g.beginPath(); g.arc(253,y,r,d > 0 ? 0 : Math.PI, d > 0 ? Math.PI : 6.283); g.stroke(); } };
+    sun(30,1,88); sun(660,-1,96);
+    corners(() => { for (const r of [26,38]) { g.lineWidth = r < 30 ? 3 : 1.4; g.beginPath(); g.arc(0,0,r,0,1.571); g.stroke(); } for (let k = 0; k < 7; k++) { const a = .08 + k*.235; path(k%2 ? 1.2 : 2.4,[[Math.cos(a)*42,Math.sin(a)*42],[Math.cos(a)*(k%2 ? 62 : 76),Math.sin(a)*(k%2 ? 62 : 76)]]); } gem(10,10,6); });
+    for (const x of [70,436]) { path(2.2,[[x,150],[x,540]]); path(1,[[x+(x < 253 ? 8 : -8),175],[x+(x < 253 ? 8 : -8),515]]); for (const y of [150,247,345,443,540]) { star(x,y,y === 345 ? 17 : 10,4); } }
+    return c; }
+  if (kind === "Celtic Knot") {
+    /* two ribbons woven over and under along every side */
+    const braid = (x,y,a,len) => { g.save(); g.translate(x,y); g.rotate(a); const step = len/Math.round(len/36);
+      const strand = (p,from,to) => { const pts = []; for (let t = from; t <= to; t += 1.5) pts.push([t, p*10*Math.sin(t/step*Math.PI)]); g.globalCompositeOperation = "destination-out"; path(10,pts); g.globalCompositeOperation = "source-over"; path(5,pts); };
+      strand(1,0,len); strand(-1,0,len); for (let k = 0; k*step < len; k += 2) strand(1,k*step-7,k*step+7); g.restore(); };
+    braid(92,49,0,322); braid(92,641,0,322); braid(75,66,Math.PI/2,558); braid(431,66,Math.PI/2,558);
+    corners(() => { ring(17,17,19,4.5); ring(17,17,9,3); for (let k = 0; k < 4; k++) ring(17+Math.cos(k*1.571+.785)*14, 17+Math.sin(k*1.571+.785)*14, 9, 2.5); }); return c; }
+  if (kind === "Art Deco") {
+    box(20,2);
+    corners(() => { for (let r = 30; r <= 90; r += 20) { g.lineWidth = r%40 === 10 ? 4 : 2; g.beginPath(); g.arc(8,8,r,0,1.571); g.stroke(); } for (let a = 0; a <= 1.58; a += .196) path(1.8,[[8+Math.cos(a)*30,8+Math.sin(a)*30],[8+Math.cos(a)*(a%.39 < .1 ? 122 : 100), 8+Math.sin(a)*(a%.39 < .1 ? 122 : 100)]]); gem(14,14,8); });
+    for (const [y,d] of [[40,1],[650,-1]]) { for (let k = -6; k <= 6; k++) path(2.4,[[253,y],[253+k*11, y+d*(58-Math.abs(k)*5)]]); gem(253,y+d*76,9); }
+    for (const x of [72,434]) { path(2,[[x,190],[x,500]]); gem(x,345,11); } return c; }
+  if (kind === "Botanical Vine") {
+    for (const [x,d] of [[82,1],[424,-1]]) { const pts = []; for (let y = 50; y <= 640; y += 4) pts.push([x+Math.sin(y/42)*15*d, y]); path(3,pts);
+      for (let y = 68, k = 0; y < 630; y += 27, k++) { const px = x+Math.sin(y/42)*15*d, side = k%2 ? 1 : -1; leaf(px,y,(side > 0 ? 0 : Math.PI)+side*.6, 27); if (k%3 === 1) for (let j = 0; j < 5; j++) dot(px-side*13+Math.cos(j*1.256)*6, y+Math.sin(j*1.256)*6, 3.6); } }
+    for (const [y,d] of [[52,1],[638,-1]]) for (const m of [1,-1]) { path(2.6,Array.from({length:30},(_,k) => [253+m*k*5.6, y+d*Math.sin(k/5)*9])); for (let k = 3; k < 28; k += 4) leaf(253+m*k*5.6, y+d*Math.sin(k/5)*9, (m > 0 ? 0 : Math.PI)+(k%8 < 4 ? .8 : -.8), 19); }
+    return c; }
+  if (kind === "Celestial") {
+    box(20,1.2);
+    for (let k = 0; k < 90; k++) { const t = k%2, x = t ? 70+hash(k,1)*366 : (hash(k,2) < .5 ? 68 : 410)+hash(k,1)*28, y = t ? (k%4 < 2 ? 42 : 570)+hash(k,3)*80 : 120+hash(k,3)*450; k%5 ? dot(x,y,1+hash(k,4)*1.8) : star(x,y,6+hash(k,5)*6,4); }
+    ring(253,100,30,3); ring(253,100,38,1.2); for (let k = 0; k < 24; k++) { const a = k*.2618, r = k%2 ? 52 : 68; path(k%2 ? 1.6 : 2.6,[[253+Math.cos(a)*43,100+Math.sin(a)*43],[253+Math.cos(a)*r,100+Math.sin(a)*r]]); } star(253,100,22);
+    dot(253,590,32); g.globalCompositeOperation = "destination-out"; dot(268,580,28); g.globalCompositeOperation = "source-over"; star(272,582,11,5); ring(253,590,44,1.5);
+    corners(() => { star(22,22,24); ring(22,22,31,1.6); }); return c; }
+  if (kind === "Gothic Arch") {
+    const arch = (x0,x1,top,spring,w) => { const mid = (x0+x1)/2; g.lineWidth = w; g.beginPath(); g.moveTo(x0,640); g.lineTo(x0,spring); g.quadraticCurveTo(x0,top+50,mid,top); g.quadraticCurveTo(x1,top+50,x1,spring); g.lineTo(x1,640); g.stroke(); };
+    arch(70,436,34,230,5); arch(82,424,52,234,2); path(3,[[70,640],[436,640]]); path(2,[[82,610],[424,610]]);
+    for (let x = 90; x < 420; x += 33) { g.lineWidth = 2; g.beginPath(); g.moveTo(x,638); g.lineTo(x,625); g.quadraticCurveTo(x+12,606,x+24,625); g.lineTo(x+24,638); g.stroke(); }
+    ring(253,108,30,3); for (let k = 0; k < 6; k++) { ring(253+Math.cos(k*1.047)*16,108+Math.sin(k*1.047)*16,12,2); } dot(253,108,6); dot(253,34,7); leaf(253,34,-1.571,22);
+    corners(() => gem(8,8,7)); return c; }
+  const fine = kind === "Filigree";
+  for (const [sx,sy] of [[1,1],[-1,1],[1,-1],[-1,-1]]) {
+    g.save(); g.translate(sx > 0 ? 58 : 448, sy > 0 ? 32 : 658); g.scale(sx,sy); g.lineWidth = fine ? 1.8 : 3.6;
+    curl(36,36,29,3.9,1); curl(92,24,18,2.6,-1); curl(24,92,18,2.1,1);
+    g.beginPath(); g.moveTo(56,22); g.bezierCurveTo(110,-2,135,46,188,8); g.moveTo(22,56); g.bezierCurveTo(-2,125,46,170,8,238); g.stroke();
+    for (let k = 0; k < (fine?10:6); k++) { const s = fine?12:21; leaf(66+k*s, 17+Math.sin(k)*8, k%2 ? .7 : -.55, fine?14:23); leaf(16+Math.sin(k)*8, 68+k*(s+4), k%2 ? .9 : 2.2, fine?14:23); }
+    if (fine) { curl(68,68,17,0,1); curl(14,268,11,1,-1); curl(170,28,11,2,1); for (let k = 0; k < 12; k++) dot(46+k*4.6,46+k*4.6,Math.max(1,3.4-k*.25)); }
+    g.restore(); }
+  for (const [y,s] of [[52,1],[638,-1]]) { g.save(); g.translate(253,y); g.scale(1,s); g.lineWidth = fine?2:3.2; curl(-28,10,18,0,-1); curl(28,10,18,Math.PI,1);
+    for (let k = -3; k <= 3; k++) leaf(0,20,-Math.PI/2+k*.42,32-Math.abs(k)*4); dot(0,26,5); gem(0,48,5); g.restore(); }
+  return c;
+}
+/* soft alpha of the tooling; written by hand because Safari ignores canvas filters */
+function soften(src,W,H,r){
+  let a = Float32Array.from({length:W*H}, (_,i) => src[i*4+3]/255), b = new Float32Array(W*H);
+  r = Math.max(1,Math.round(r));
+  const pass = (n,m,step,line) => { for (let j = 0; j < m; j++) { const o = j*line, at = k => a[o + Math.min(n-1,Math.max(0,k))*step]; let sum = 0;
+    for (let k = -r; k <= r; k++) sum += at(k);
+    for (let k = 0; k < n; k++) { b[o+k*step] = sum/(2*r+1); sum += at(k+r+1) - at(k-r); } } [a,b] = [b,a]; };
+  for (let p = 0; p < 2; p++) { pass(W,H,1,W); pass(H,W,W,1); }
+  return a;
+}
+const rgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
+/* the slow parts (grain of each material, shape of each tooling) are kept, so a new colour or metal only has to be lit */
+const keepFew = (map,key,cap,make) => { let v = map.get(key); if (v) map.delete(key); else v = make(); map.set(key,v); if (map.size > cap) map.delete(map.keys().next().value); return v; };
+const hides = new Map(), tools = new Map(), grains = new Map(), lamps = new Map();
+function draw([mat,col,metal,eng], W, wantMat){
+  const H = W*690/480|0, s = 480/W;
+  const {mask,G,Q,D} = keepFew(tools, eng+W, phone ? 2 : 5, () => { const mask = engrave(eng,W), raw = mask.getContext("2d").getImageData(0,0,W,H).data;
+    return {mask, G:soften(raw,W,H,.8/s), Q:soften(raw,W,H,2/s), D:soften(raw,W,H,4.5/s)}; });
+  const {Z,T,sheen} = keepFew(hides, mat+W, phone ? 2 : 5, () => { const Z = new Float32Array(W*H), T = new Float32Array(W*H), sheen = new Float32Array(W*H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y*W+x, X = x*s, [h,t,g] = MATS[mat](X,y*s), hinge = Math.exp(-(((X-27)/5)**2));
+      Z[i] = h - hinge*5; T[i] = t; sheen[i] = g; }
+    return {Z,T,sheen}; });
+  const {V,A} = keepFew(grains, W, 2, () => { const V = new Float64Array(W*H), A = new Float64Array(W*H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { V[y*W+x] = noise(x*s/2.5,y*s/2.5); A[y*W+x] = noise(x*s/16,y*s/16); }
+    return {V,A}; });
+  const base = rgb(COLOR[col]), ramp = METAL[metal]?.map(rgb), blind = !ramp;
+  const lamp = tooled => keepFew(lamps, [mat, tooled ? eng+blind : "", W].join(), phone ? 3 : 6, () => {
+    const L = new Float32Array(W*H), S = new Float32Array(W*H), P = new Float32Array(W*H), R = new Float32Array(W*H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const rim = Math.min(x, y, W-1-x, H-1-y)*s, i = y*W+x;
+      R[i] = Z[i]*(tooled && mat === "Crocodile" ? 1 - .85*clamp(Q[i]*2.6) : 1) - (rim < 9 ? (1-rim/9)**2*6 : 0) + (tooled ? (blind ? -G[i]*3.6 - Q[i]*2.4 - D[i]*1.4 : G[i]*3.2 + Q[i]*3.6 - D[i]*2.8) : 0); }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y*W+x, nx = (R[x ? i-1 : i] - R[x < W-1 ? i+1 : i])*.36, ny = (R[y ? i-W : i] - R[y < H-1 ? i+W : i])*.36, len = Math.sqrt(nx*nx + ny*ny + 1);
+      L[i] = (-.45*nx - .55*ny + .7)/len/.7; const q = Math.max(0,(-.25*nx - .3*ny + .92)/len), q8 = (q*q)*(q*q)*(q*q)*(q*q); S[i] = q8*q8*q8;
+      /* a pressed shadow round the tooling makes the foil sit in the hide */
+      P[i] = tooled ? clamp((G[Math.max(0,i-2*W-2)] - G[i])*.55 + (G[Math.max(0,i-4*W-3)] - G[i])*.25 + (D[i] - G[i])*.45) : 0; }
+    return {L,S,P}; });
+  const paint = tooled => { const c = cv(W,H), g = c.getContext("2d"), im = g.createImageData(W,H), d = im.data, {L,S,P} = lamp(tooled), velvet0 = mat === "Velvet";
+    const depth = metal === "Silver" || metal === "White Gold" ? 1.15 : metal === "Platinum" ? .5 : .75;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y*W+x, lit = L[i], spec = S[i], press = P[i], a = tooled ? G[i] : 0, fall = 1.14 - (x/W + y/H)*.14, light = (.45 + .55*lit + T[i])*fall, j = i*4;
+      let velvet = 0; if (velvet0) { const q = (x/W + y/H*.5 - .62)/.3; velvet = Math.exp(-q*q)*.55; }
+      let k0 = 0, f = 0, lip = 0, age = 1, brush = 0;
+      if (a && !blind) {
+        const v = clamp(.34 + (lit-1)*depth + spec*.5 + Math.sin((x*s+y*s*.55)/47)*.2 + (V[i]-.5)*.16 + (fall-1))*2.999; k0 = v|0; f = v-k0;
+        /* bright lip facing the lamp, dark lip turned away, and a little age in the foil */
+        lip = tooled ? (a - G[Math.max(0,i-W-1)])*90 : 0; age = 1 - Math.max(0,A[i]-.55)*.45;
+        if (metal === "Platinum") brush = (noise(x*s/22,y*s/.9)-.5)*26; }
+      for (let k = 0; k < 3; k++) { const hide = base[k]*light*(1+velvet) + spec*sheen[i]*70;
+        d[j+k] = a ? hide*(1-a)*(1-press) + (blind ? base[k]*light*.6 + spec*95 : clamp((ramp[k0][k] + (ramp[k0+1][k]-ramp[k0][k])*f)*age + lip + brush + (metal === "Silver" ? spec*70 : 0), 0, 255))*a : hide*(1-press); }
+      d[j+3] = 255;
+    }
+    g.putImageData(im,0,0); return c; };
+  return {art:paint(true), mat:wantMat ? paint(false) : null, mask};
+}
+/* the small facts about a design that need no drawing */
+const facts = (col,metal) => { const base = rgb(COLOR[col]), pale = base[0]+base[1]+base[2] > 220, tint = f => `rgb(${base.map(v => clamp(v*f + (f > 1 ? 45 : 0),0,255)|0)})`;
+  const m = METAL[metal] || (pale ? [0,.38,.5,.62] : [0,1.5,1.85,2.3]).map(tint);
+  return {hue:COLOR[col], metal:m[2], foil:`linear-gradient(105deg,${m[1]},${m[3]} 22%,${m[2]} 38%,${m[1]} 52%,${m[3]} 72%,${m[2]})`}; };
+return {hash,noise,clamp,COLOR,METAL,MATS,ENG,engrave,draw,facts};
+}
+const {hash,noise,clamp,COLOR,METAL,MATS,ENG,draw,facts} = coverKit((w,h) => Object.assign(document.createElement("canvas"), {width:w, height:h}), matchMedia("(pointer:coarse)").matches);
 /* ---------- paper: tooth, fibres, age spots ---------- */
 const svg = body => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='360' height='360'>${body}</svg>`)}")`;
 const grain = (f,a,rgb=".35 .25 .12",oct=4) => { const [r,g,b] = rgb.split(" "); return svg(`<filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='${oct}' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 ${a} ${-a*.28}'/></filter><rect width='360' height='360' filter='url(#n)'/>`); };
@@ -2968,7 +3249,7 @@ const VELLUM = "radial-gradient(70% 45% at 24% 20%,#fff8e266,#0000),radial-gradi
 
 /* ---------- tiles ---------- */
 const press = (box,n) => [...box.children].forEach(b => b.setAttribute("aria-pressed", b.dataset.n === n));
-const tiles = (box,names,fill,fn) => box.replaceChildren(...names.map(n => { const b = document.createElement("button"), i = document.createElement("i"); b.type = "button"; b.dataset.n = n; fill(i,n); b.append(i,n); b.onclick = () => fn(n); return b; }));
+const tiles = (box,names,fill,fn) => box.replaceChildren(...names.map(n => { const b = document.createElement("button"), i = document.createElement("i"); b.type = "button"; b.dataset.n = n; fill(i,n); b.append(i, box.id === "p1" && LABEL[n] || n); b.onclick = () => fn(n); return b; }));
 const SHEET = {"Crisp white":[.35,0,0], "Cream novel":[.55,.05,90], "Cotton rag":[1,.06,900], Aged:[.75,.16,300], Parchment:[.85,.14,450], Manuscript:[.7,.13,250]}, reliefs = new Map();
 /* vellum is skin, not paper: no fibres, but follicle marks, fine veins, a soft nap and uneven tone */
 function skin(g,im,S,wave,rnd){
@@ -3034,178 +3315,207 @@ tiles(q("papers"), [...Object.keys(PAPERS),"Glass"], (i,n) => { const p = PAPERS
     i.style.background = p ? `${p[1]},radial-gradient(transparent 45%,${p[2]}),${p[0]}` : n === "Glass" ? "linear-gradient(118deg,#fff0 30%,#fffc 31%,#fff3 46%,#fff0 47%,#fff0 54%,#fff9 55%,#fff0 60%),linear-gradient(150deg,#9fd0ff66,#c9a8ff44)" : "var(--bg)"; },
   n => { if ((n === "Glass") !== q("glass").checked) q("glass").click(); paper(n === "Glass" ? store.get("paper") || "Original" : n); });
 
-/* ---------- covers: each material is a height map, lit from the top left ---------- */
-const COLOR = {"Royal Purple":"#47186f", Blue:"#1c467a", Navy:"#1d2741", Oxblood:"#601619", Tan:"#8f5a29", Emerald:"#0f4c37", Sand:"#b7a685", Ivory:"#dbcda8", Black:"#1b191b"};
-const METAL = {Gold:["#4e3408","#a9781d","#e9bd55","#fff3bd"], Silver:["#1f2a38","#6f8299","#c4daf5","#ffffff"], Copper:["#431a0c","#93461f","#d98255","#ffd9bd"],
-  "Rose Gold":["#57241f","#a8655a","#e3a596","#ffe7dc"], "Antique Bronze":["#241806","#57421c","#977a3c","#dcc383"], Platinum:["#4a443c","#8f877a","#bcb5a8","#ece7dc"], Blind:null};
-const MATS = {
-  Leather:(x,y) => [Math.min(cells(x/8,y/8),.5)*3.4 + noise(x/2,y/2)*.5, (noise(x/60,y/60)-.5)*.22, .3],
-  "Worn leather":(x,y) => { const scuff = Math.max(0,noise(x/34,y/34)-.52), edge = Math.max(0,Math.hypot(x/240-1,y/345-1)-.85), crack = Math.max(0,.09-cells(x/34+noise(x/20,y/20),y/46))*11;
-    return [Math.min(cells(x/7,y/7),.45)*2.6 - crack*1.3 + noise(x/2,y/2)*.5, scuff*.9 + edge*.55 - crack*.18 + (noise(x/90,y/90)-.5)*.35, .2]; },
-  Cloth:(x,y) => { const w = Math.sin(x*1.25)*Math.sin(y*1.25); return [w*.9 + noise(x/2,y/9)*.6, w*.05 + (noise(x/1.5,y/12)-.5)*.12, .05]; },
-  Linen:(x,y) => { const a = noise(x/2,y/30), b = noise(x/30,y/2); return [(a+b)*1.5 + Math.sin(x*1.6)*.25 + Math.sin(y*1.6)*.25, (a+b-1)*.26, .04]; },
-  Velvet:(x,y) => [hash(x|0,y|0)*.55, (noise(x/95,y/170)-.5)*.75 + (noise(x/28,y/44)-.5)*.2 + (hash(y|0,x|0)-.5)*.16, 0],
-  Vellum:(x,y) => [noise(x/14,y/14)*.9 + (hash(x/3|0,y/3|0) > .93 ? -.5 : 0), (noise(x/45,y/70)-.5)*.34 + (noise(x/9,y/30)-.5)*.1, .16]};
-const ENG = ["Scrollwork","Filigree","Celtic Knot","Art Deco","Botanical Vine","Celestial","Gothic Arch","Rules","None"], cv = (w,h) => Object.assign(document.createElement("canvas"), {width:w, height:h});
-function engrave(kind,W){
-  const c = cv(W, W*690/480|0), g = c.getContext("2d"); g.scale(W/480,W/480); g.strokeStyle = g.fillStyle = "#fff"; g.lineCap = g.lineJoin = "round";
-  if (kind === "None") return c;
-  const box = (i,w) => { g.lineWidth = w; g.strokeRect(42+i, 16+i, 422-2*i, 658-2*i); };
-  const dot = (x,y,r) => { g.beginPath(); g.arc(x,y,r,0,7); g.fill(); };
-  const gem = (x,y,r) => { g.beginPath(); g.moveTo(x,y-r*1.5); g.lineTo(x+r,y); g.lineTo(x,y+r*1.5); g.lineTo(x-r,y); g.fill(); };
-  box(0,5); box(10,1.6);
-  if (kind === "Rules") { box(24,1.2); box(30,3); for (const x of [57,449]) for (const y of [31,659]) { g.clearRect(x-15,y-15,30,30); g.lineWidth = 2; g.strokeRect(x-13,y-13,26,26); gem(x,y,6); }
-    for (const y of [70,620]) { g.fillRect(150,y,206,2); gem(253,y+1,8); dot(136,y+1,3); dot(370,y+1,3); } return c; }
-  const leaf = (x,y,a,l) => { g.save(); g.translate(x,y); g.rotate(a); g.beginPath(); g.moveTo(0,0); g.quadraticCurveTo(l/2,-l/2.6,l,0); g.quadraticCurveTo(l/2,l/2.6,0,0); g.fill(); g.globalCompositeOperation = "destination-out"; g.lineWidth = 1; g.beginPath(); g.moveTo(2,0); g.lineTo(l*.75,0); g.stroke(); g.restore(); };
-  const path = (w,pts) => { g.lineWidth = w; g.beginPath(); pts.forEach((p,k) => g[k ? "lineTo" : "moveTo"](...p)); g.stroke(); };
-  const corners = f => { for (const [sx,sy] of [[1,1],[-1,1],[1,-1],[-1,-1]]) { g.save(); g.translate(sx > 0 ? 58 : 448, sy > 0 ? 32 : 658); g.scale(sx,sy); f(); g.restore(); } };
-  const ring = (x,y,r,w=2) => { g.lineWidth = w; g.beginPath(); g.arc(x,y,r,0,7); g.stroke(); };
-  const star = (x,y,r,n=8) => { g.beginPath(); for (let k = 0; k < n*2; k++) { const a = k*Math.PI/n - Math.PI/2, d = k%2 ? r*.36 : r; g.lineTo(x+Math.cos(a)*d, y+Math.sin(a)*d); } g.fill(); };
-  if (kind === "Celtic Knot") {
-    /* two ribbons woven over and under along every side */
-    const braid = (x,y,a,len) => { g.save(); g.translate(x,y); g.rotate(a); const step = len/Math.round(len/36);
-      const strand = (p,from,to) => { const pts = []; for (let t = from; t <= to; t += 1.5) pts.push([t, p*10*Math.sin(t/step*Math.PI)]); g.globalCompositeOperation = "destination-out"; path(10,pts); g.globalCompositeOperation = "source-over"; path(5,pts); };
-      strand(1,0,len); strand(-1,0,len); for (let k = 0; k*step < len; k += 2) strand(1,k*step-7,k*step+7); g.restore(); };
-    braid(92,49,0,322); braid(92,641,0,322); braid(75,66,Math.PI/2,558); braid(431,66,Math.PI/2,558);
-    corners(() => { ring(17,17,19,4.5); ring(17,17,9,3); for (let k = 0; k < 4; k++) ring(17+Math.cos(k*1.571+.785)*14, 17+Math.sin(k*1.571+.785)*14, 9, 2.5); }); return c; }
-  if (kind === "Art Deco") {
-    box(20,2);
-    corners(() => { for (let r = 30; r <= 90; r += 20) { g.lineWidth = r%40 === 10 ? 4 : 2; g.beginPath(); g.arc(8,8,r,0,1.571); g.stroke(); } for (let a = 0; a <= 1.58; a += .196) path(1.8,[[8+Math.cos(a)*30,8+Math.sin(a)*30],[8+Math.cos(a)*(a%.39 < .1 ? 122 : 100), 8+Math.sin(a)*(a%.39 < .1 ? 122 : 100)]]); gem(14,14,8); });
-    for (const [y,d] of [[40,1],[650,-1]]) { for (let k = -6; k <= 6; k++) path(2.4,[[253,y],[253+k*11, y+d*(58-Math.abs(k)*5)]]); gem(253,y+d*76,9); }
-    for (const x of [72,434]) { path(2,[[x,190],[x,500]]); gem(x,345,11); } return c; }
-  if (kind === "Botanical Vine") {
-    for (const [x,d] of [[82,1],[424,-1]]) { const pts = []; for (let y = 50; y <= 640; y += 4) pts.push([x+Math.sin(y/42)*15*d, y]); path(3,pts);
-      for (let y = 68, k = 0; y < 630; y += 27, k++) { const px = x+Math.sin(y/42)*15*d, side = k%2 ? 1 : -1; leaf(px,y,(side > 0 ? 0 : Math.PI)+side*.6, 27); if (k%3 === 1) for (let j = 0; j < 5; j++) dot(px-side*13+Math.cos(j*1.256)*6, y+Math.sin(j*1.256)*6, 3.6); } }
-    for (const [y,d] of [[52,1],[638,-1]]) for (const m of [1,-1]) { path(2.6,Array.from({length:30},(_,k) => [253+m*k*5.6, y+d*Math.sin(k/5)*9])); for (let k = 3; k < 28; k += 4) leaf(253+m*k*5.6, y+d*Math.sin(k/5)*9, (m > 0 ? 0 : Math.PI)+(k%8 < 4 ? .8 : -.8), 19); }
-    return c; }
-  if (kind === "Celestial") {
-    box(20,1.2);
-    for (let k = 0; k < 90; k++) { const t = k%2, x = t ? 70+hash(k,1)*366 : (hash(k,2) < .5 ? 68 : 410)+hash(k,1)*28, y = t ? (k%4 < 2 ? 42 : 570)+hash(k,3)*80 : 120+hash(k,3)*450; k%5 ? dot(x,y,1+hash(k,4)*1.8) : star(x,y,6+hash(k,5)*6,4); }
-    ring(253,100,30,3); ring(253,100,38,1.2); for (let k = 0; k < 24; k++) { const a = k*.2618, r = k%2 ? 52 : 68; path(k%2 ? 1.6 : 2.6,[[253+Math.cos(a)*43,100+Math.sin(a)*43],[253+Math.cos(a)*r,100+Math.sin(a)*r]]); } star(253,100,22);
-    dot(253,590,32); g.globalCompositeOperation = "destination-out"; dot(268,580,28); g.globalCompositeOperation = "source-over"; star(272,582,11,5); ring(253,590,44,1.5);
-    corners(() => { star(22,22,24); ring(22,22,31,1.6); }); return c; }
-  if (kind === "Gothic Arch") {
-    const arch = (x0,x1,top,spring,w) => { const mid = (x0+x1)/2; g.lineWidth = w; g.beginPath(); g.moveTo(x0,640); g.lineTo(x0,spring); g.quadraticCurveTo(x0,top+50,mid,top); g.quadraticCurveTo(x1,top+50,x1,spring); g.lineTo(x1,640); g.stroke(); };
-    arch(70,436,34,230,5); arch(82,424,52,234,2); path(3,[[70,640],[436,640]]); path(2,[[82,610],[424,610]]);
-    for (let x = 90; x < 420; x += 33) { g.lineWidth = 2; g.beginPath(); g.moveTo(x,638); g.lineTo(x,625); g.quadraticCurveTo(x+12,606,x+24,625); g.lineTo(x+24,638); g.stroke(); }
-    ring(253,108,30,3); for (let k = 0; k < 6; k++) { ring(253+Math.cos(k*1.047)*16,108+Math.sin(k*1.047)*16,12,2); } dot(253,108,6); dot(253,34,7); leaf(253,34,-1.571,22);
-    corners(() => gem(8,8,7)); return c; }
-  const fine = kind === "Filigree";
-  const curl = (x,y,r,t0,dir) => { g.beginPath(); for (let t = 0; t <= 1; t += .02) { const a = t0 + dir*t*9, k = r*(1-.82*t); g.lineTo(x + Math.cos(a)*k, y + Math.sin(a)*k); } g.stroke(); dot(x+Math.cos(t0+dir*9)*r*.18, y+Math.sin(t0+dir*9)*r*.18, fine?2:3); };
-  for (const [sx,sy] of [[1,1],[-1,1],[1,-1],[-1,-1]]) {
-    g.save(); g.translate(sx > 0 ? 58 : 448, sy > 0 ? 32 : 658); g.scale(sx,sy); g.lineWidth = fine ? 1.8 : 3.6;
-    curl(36,36,29,3.9,1); curl(92,24,18,2.6,-1); curl(24,92,18,2.1,1);
-    g.beginPath(); g.moveTo(56,22); g.bezierCurveTo(110,-2,135,46,188,8); g.moveTo(22,56); g.bezierCurveTo(-2,125,46,170,8,238); g.stroke();
-    for (let k = 0; k < (fine?10:6); k++) { const s = fine?12:21; leaf(66+k*s, 17+Math.sin(k)*8, k%2 ? .7 : -.55, fine?14:23); leaf(16+Math.sin(k)*8, 68+k*(s+4), k%2 ? .9 : 2.2, fine?14:23); }
-    if (fine) { curl(68,68,17,0,1); curl(14,268,11,1,-1); curl(170,28,11,2,1); for (let k = 0; k < 12; k++) dot(46+k*4.6,46+k*4.6,Math.max(1,3.4-k*.25)); }
-    g.restore(); }
-  for (const [y,s] of [[52,1],[638,-1]]) { g.save(); g.translate(253,y); g.scale(1,s); g.lineWidth = fine?2:3.2; curl(-28,10,18,0,-1); curl(28,10,18,Math.PI,1);
-    for (let k = -3; k <= 3; k++) leaf(0,20,-Math.PI/2+k*.42,32-Math.abs(k)*4); dot(0,26,5); gem(0,48,5); g.restore(); }
-  return c;
-}
-/* soft alpha of the tooling; written by hand because Safari ignores canvas filters */
-function soften(src,W,H,r){
-  let a = Float32Array.from({length:W*H}, (_,i) => src[i*4+3]/255), b = new Float32Array(W*H);
-  r = Math.max(1,Math.round(r));
-  const pass = (n,m,step,line) => { for (let j = 0; j < m; j++) { const o = j*line, at = k => a[o + Math.min(n-1,Math.max(0,k))*step]; let sum = 0;
-    for (let k = -r; k <= r; k++) sum += at(k);
-    for (let k = 0; k < n; k++) { b[o+k*step] = sum/(2*r+1); sum += at(k+r+1) - at(k-r); } } [a,b] = [b,a]; };
-  for (let p = 0; p < 2; p++) { pass(W,H,1,W); pass(H,W,W,1); }
-  return a;
-}
-const rgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16)), made = new Map();
+const made = new Map();
 const HQ = (devicePixelRatio || 1) > 1 && (navigator.deviceMemory || 8) >= 4 ? 720 : 560;
-function cover([mat,col,metal,eng], W=HQ){
-  const id = [mat,col,metal,eng,W].join(); if (made.has(id)) return made.get(id);
-  if (W === HQ) try { const kept = JSON.parse(localStorage.getItem("coverArt")); if (kept?.id === id) { made.set(id, kept.out); return kept.out; } } catch {}
-  const H = W*690/480|0, s = 480/W, mask = engrave(eng,W), raw = mask.getContext("2d").getImageData(0,0,W,H).data;
-  const Z = new Float32Array(W*H), T = new Float32Array(W*H), G = soften(raw,W,H,.8/s), Q = soften(raw,W,H,2/s), D = soften(raw,W,H,4.5/s); let gloss = 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y*W+x, X = x*s, [h,t,g] = MATS[mat](X,y*s), hinge = Math.exp(-(((X-27)/5)**2));
-    Z[i] = h - hinge*5; T[i] = t; gloss = g; }
-  const base = rgb(COLOR[col]), ramp = METAL[metal]?.map(rgb), blind = !ramp;
-  const paint = tooled => { const c = cv(W,H), g = c.getContext("2d"), im = g.createImageData(W,H), d = im.data;
-    const at = (x,y) => { const i = clamp(y,0,H-1)*W + clamp(x,0,W-1); const rim = Math.min(x, y, W-1-x, H-1-y)*s; return Z[i] - (rim < 9 ? (1-rim/9)**2*6 : 0) + (tooled ? (blind ? -G[i]*3.6 - Q[i]*2.4 - D[i]*1.4 : G[i]*3.2 + Q[i]*3.6 - D[i]*2.8) : 0); };
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = y*W+x, nx = (at(x-1,y)-at(x+1,y))*.36, ny = (at(x,y-1)-at(x,y+1))*.36, len = Math.hypot(nx,ny,1);
-      const lit = (-.45*nx - .55*ny + .7)/len/.7, spec = Math.max(0,(-.25*nx - .3*ny + .92)/len)**24, a = tooled ? G[i] : 0, fall = 1.14 - (x/W + y/H)*.14;
-      const light = (.45 + .55*lit + T[i])*fall, velvet = mat === "Velvet" ? Math.exp(-(((x/W + y/H*.5 - .62)/.3)**2))*.55 : 0;
-      const v = clamp(.34 + (lit-1)*(metal === "Silver" ? 1.15 : metal === "Platinum" ? .5 : .75) + spec*.5 + Math.sin((x*s+y*s*.55)/47)*.2 + (noise(x*s/2.5,y*s/2.5)-.5)*.16 + (fall-1))*2.999, k0 = v|0, f = v-k0;
-      /* a pressed shadow round the tooling makes the foil sit in the hide */
-      const press = tooled ? clamp((G[Math.max(0,i-2*W-2)] - a)*.55 + (G[Math.max(0,i-4*W-3)] - a)*.25 + (D[i] - a)*.45) : 0;
-      /* bright lip facing the lamp, dark lip turned away, and a little age in the foil */
-      const lip = tooled && !blind ? (a - G[Math.max(0,i-W-1)])*90 : 0, age = 1 - Math.max(0,noise(x*s/16,y*s/16)-.55)*.45;
-      const brush = metal === "Platinum" ? (noise(x*s/22,y*s/.9)-.5)*26 : 0;
-      for (let k = 0; k < 3; k++) { const hide = base[k]*light*(1+velvet) + spec*gloss*70, foil = blind ? base[k]*light*.6 + spec*95 : clamp((ramp[k0][k] + (ramp[k0+1][k]-ramp[k0][k])*f)*age + lip + brush + (metal === "Silver" ? spec*70 : 0), 0, 255); d[i*4+k] = hide*(1-a)*(1-press) + foil*a; }
-      d[i*4+3] = 255;
-    }
-    g.putImageData(im,0,0); return `url(${c.toDataURL("image/jpeg",.95)})`; };
-  const pale = base[0]+base[1]+base[2] > 220, tint = f => `rgb(${base.map(v => clamp(v*f + (f > 1 ? 45 : 0),0,255)|0)})`;
-  const m = METAL[metal] || (pale ? [0,.38,.5,.62] : [0,1.5,1.85,2.3]).map(tint);
-  const out = {art:paint(true), mat:W > 200 ? paint(false) : "", mask:`url(${mask.toDataURL()})`, hue:COLOR[col], metal:m[2], foil:`linear-gradient(105deg,${m[1]},${m[3]} 22%,${m[2]} 38%,${m[1]} 52%,${m[3]} 72%,${m[2]})`};
-  made.set(id,out); if (W === HQ) try { localStorage.setItem("coverArt", JSON.stringify({id, out})); } catch {}
-  return out;
+const phone = matchMedia("(pointer:coarse)").matches, SKETCH = 320;
+const jpg = c => `url(${c.toDataURL("image/jpeg",.95)})`;
+function cover(d, W=HQ){
+  const id = [...d,W].join(); if (made.has(id)) return made.get(id);
+  if (W === HQ) try { const kept = JSON.parse(localStorage.getItem("coverArt")); if (kept?.id === id && (kept.v === 2 || !/^(Raw Silk|Crocodile),/.test(id))) { made.set(id, kept.out); return kept.out; } } catch {}
+  const c = draw(d, W, W > 200), out = {art:jpg(c.art), mat:c.mat ? jpg(c.mat) : "", mask:`url(${c.mask.toDataURL()})`, ...facts(d[1],d[2])};
+  made.set(id,out); return out;
+}
+/* ---------- helpers in the background: they draw covers ahead of time, so a tap only has to swap pictures ---------- */
+function helper(){
+  const kit = coverKit((w,h) => new OffscreenCanvas(w,h), PHONE), mats = new Map(), masks = new Map(), blob = (c,type) => c.convertToBlob({type, quality:.95});
+  onmessage = async ({data:{d,W}}) => { try {
+    const mk = [d[0],d[1],W].join(), needMat = W > 200 && !mats.has(mk), c = kit.draw(d, W, needMat);
+    if (needMat) { if (mats.size > 40) mats.clear(); mats.set(mk, blob(c.mat,"image/jpeg")); }
+    if (!masks.has(d[3]+W)) masks.set(d[3]+W, blob(c.mask,"image/png"));
+    postMessage({art:await blob(c.art,"image/jpeg"), mat:W > 200 ? await mats.get(mk) : null, mask:await masks.get(d[3]+W)});
+  } catch { postMessage({fail:true}); } };
+}
+const jobs = new Map(); let hands = [], idleHands, noHelp = !(window.Worker && window.OffscreenCanvas);
+const giveUp = () => { noHelp = true; hands.forEach(h => h.w.terminate()); hands = []; for (const j of jobs.values()) { jobs.delete(j.id); j.ok(cover(j.d,j.W)); } };
+function want(d, W, pri){
+  const id = [...d,W].join(), done = made.get(id); if (done) return Promise.resolve(done);
+  if (noHelp) return new Promise(ok => setTimeout(() => ok(cover(d,W)), 16));
+  let j = jobs.get(id);
+  if (!j) { j = {id, d:[...d], W, pri}; j.done = new Promise(ok => j.ok = ok); jobs.set(id,j); } else j.pri = Math.min(j.pri,pri);
+  pump(); return j.done;
+}
+function store_(id, out){
+  made.set(id,out);
+  const big = [...made.keys()].filter(k => k.endsWith(","+HQ) && made.get(k).blobs);
+  for (let k = 0; k < big.length - (phone ? 56 : 120); k++) { const o = made.get(big[k]); if (document.getElementById("closed").style.getPropertyValue("--art") === o.art) continue;
+    for (const u of [o.art,o.mat,o.mask]) URL.revokeObjectURL(u.slice(4,-1)); made.delete(big[k]); }
+}
+function hire(){
+  try {
+    const src = URL.createObjectURL(new Blob([`const PHONE = ${phone};\n${coverKit}\n(${helper})();`], {type:"text/javascript"}));
+    const n = phone ? 2 : Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
+    hands = Array.from({length:n}, () => { const h = {w:new Worker(src), job:null};
+      h.w.onerror = giveUp;
+      h.w.onmessage = ({data}) => { const j = h.job; h.job = null; if (data.fail) return giveUp(); jobs.delete(j.id);
+        const link = b => b ? `url(${URL.createObjectURL(b)})` : "", out = {art:link(data.art), mat:link(data.mat), mask:link(data.mask), blobs:data, ...facts(j.d[1],j.d[2])};
+        store_(j.id,out); j.ok(out); pump(); };
+      return h; });
+  } catch { giveUp(); }
+}
+function pump(){
+  clearTimeout(idleHands);
+  if (!hands.length) hire();
+  for (;;) {
+    const free = hands.filter(h => !h.job); if (!free.length) break;
+    let best, score = 1e9; const h = free[0];
+    for (const j of jobs.values()) if (!j.busy) { const n = j.pri*10 - (h.mat === j.d[0] ? 2 : 0) - (h.eng === j.d[3] ? 1 : 0); if (n < score) { score = n; best = j; } }
+    if (!best || (best.pri > 1 && free.length < 2)) break;          // one helper always waits for your next tap
+    h.job = best; h.mat = best.d[0]; h.eng = best.d[3]; best.busy = true; h.w.postMessage({d:best.d, W:best.W});
+  }
+  if (!jobs.size) idleHands = setTimeout(() => { hands.forEach(h => h.w.terminate()); hands = []; }, 40000);     // then give the memory back
 }
 const SETS = {"Royal Amethyst":["Velvet","Royal Purple","Gold","Filigree"], "Blue & Gold":["Cloth","Blue","Gold","Scrollwork"], "Midnight Gilt":["Leather","Navy","Gold","Filigree"], "Antique Leather":["Worn leather","Tan","Gold","Scrollwork"],
   "Oxblood Library":["Leather","Oxblood","Gold","Rules"], "Modern Linen":["Linen","Sand","Blind","Rules"], "Emerald Velvet":["Velvet","Emerald","Silver","Filigree"], "Old Vellum":["Vellum","Ivory","Copper","Scrollwork"],
   "Celestial Night":["Leather","Navy","Platinum","Celestial"], "Rose Deco":["Cloth","Black","Rose Gold","Art Deco"], "Celtic Grove":["Worn leather","Emerald","Antique Bronze","Celtic Knot"],
-  "Cathedral":["Leather","Black","Silver","Gothic Arch"], "Plum Garden":["Velvet","Royal Purple","Rose Gold","Botanical Vine"], "Blind-tooled Calf":["Leather","Tan","Blind","Celtic Knot"]};
+  "Cathedral":["Leather","Black","Silver","Gothic Arch"], "Plum Garden":["Velvet","Royal Purple","Rose Gold","Botanical Vine"], "Blind-tooled Calf":["Leather","Tan","Blind","Celtic Knot"],
+  "Peacock Court":["Velvet","Peacock Teal","Gold","Peacock Feather"], "Lotus Temple":["Raw Silk","Royal Saffron","Gold","Lotus Mandala"], "Kashmir Paisley":["Raw Silk","Mulberry Wine","Champagne Gold","Paisley"],
+  "Mughal Garden":["Leather","Emerald","Champagne Gold","Mughal Jaali"], "Ruby Durbar":["Velvet","Crimson Ruby","Gold","Mughal Jaali"], "Monsoon Voyage":["Cloth","Monsoon Indigo","Silver","Compass Rose"],
+  "Laureate's Prize":["Suede","Aged Walnut","Gold","Laurel Wreath"], "Moonlit Pearl":["Shagreen","Navy","White Gold","Sunburst"], "Dragon Hide":["Crocodile","Black","Antique Bronze","Art Deco"],
+  "Marbled Study":["Marbled","Peacock Teal","Gold","Rules"], "Rose Petal":["Suede","Antique Rose","White Gold","Lotus Mandala"], "Sapphire Dawn":["Marbled","Ivory","Sapphire Foil","Sunburst"],
+  "Ivory Jubilee":["Raw Silk","Ivory","Ruby Foil","Paisley"], "Pewter Seas":["Shagreen","Peacock Teal","Aged Pewter","Compass Rose"]};
+/* the names shown under the colours (saved choices keep working) */
+const LABEL = {Blue:"Sapphire Blue", Navy:"Midnight Navy", Oxblood:"Vintage Oxblood", Tan:"Saddle Tan", Emerald:"Imperial Emerald", Sand:"Desert Sand", Ivory:"Heirloom Ivory", Black:"Obsidian Black"};
 const names = Object.keys(SETS);
-let key = store.get("last") || "", title = "";
+let key = store.get("last") || "", title = "", author = "";
 const design = () => { const s = store.get("cover:" + key), d = Array.isArray(s) ? [...s] : SETS[names[[...key].reduce((n,c) => n + c.charCodeAt(0), 0) % 8]];
-  return d; };
-const face = document.querySelector("#closed .face.front"), sheen = document.createElement("div"), veil = document.createElement("div");
-sheen.id = "sheen"; veil.id = "veil"; face.prepend(veil, sheen);
+  return [...d]; };     // always a copy, so a preset is never altered
+const face = document.querySelector("#closed .face.front"), sheen = document.createElement("div");
+sheen.id = "sheen"; face.prepend(sheen);
 const calm = matchMedia("(prefers-reduced-motion:reduce)");
+const ready = o => Promise.all([o.art,o.mat,o.mask].map(u => { const im = new Image(); im.src = u.slice(4,-1); return im.decode().catch(() => {}); }));
+let asked = 0, saving;
+function remember(id, o){                     // the chosen cover is saved, so it is there at once next time
+  clearTimeout(saving); saving = setTimeout(async () => {
+    const data = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(`url(${r.result})`); r.readAsDataURL(b); });
+    const out = {...o}; if (o.blobs) { out.art = await data(o.blobs.art); out.mat = await data(o.blobs.mat); out.mask = await data(o.blobs.mask); delete out.blobs; }
+    try { localStorage.setItem("coverArt", JSON.stringify({id, out, v:2})); } catch {} }, 700);
+}
+const BIND = ["Hardback","Antique cords","Paperback","Stitched"];
+function binding(){ const v = store.get("bind:" + key), n = BIND.includes(v) ? v : "Hardback"; if (q("closed").dataset.binding !== n) q("closed").dataset.binding = n; press(q("bind"), n); }
+function bindTiles(){
+  const c = COLOR[design()[1]], look = {
+    Hardback:`linear-gradient(90deg,#0009,#fff5 9%,#0005 18%,#0000 22%),${c}`,
+    "Antique cords":`repeating-linear-gradient(#0000 0 14%,#fff7 16%,#000a 21%,#0000 23%) left/24% 100% no-repeat,linear-gradient(90deg,#0007,#fff4 12%,#0005 24%,#0000 28%),${c}`,
+    Paperback:`linear-gradient(90deg,#0000 12%,#fff8 14%,#0005 16%,#0000 18%),linear-gradient(90deg,#0000 93%,#f6f1e4 93%),${c}`,
+    Stitched:`repeating-linear-gradient(#0000 0 17%,#f0e2bf 17% 20%) left/24% 100% no-repeat,linear-gradient(90deg,#0000 22%,#f0e2bf 22% 25%,#0000 25%),${c}`};
+  tiles(q("bind"), BIND, (i,n) => i.style.background = look[n], n => { store.set("bind:" + key, n); binding(); });
+  binding();
+}
 function dress(){
-  const d = design(), o = cover(d), el = q("closed"), old = el.style.getPropertyValue("--art");
-  if (old && old !== o.art && !calm.matches) { veil.style.backgroundImage = old; veil.animate([{opacity:1,clipPath:"inset(0 0 0 0)"},{opacity:1,clipPath:"inset(0 0 0 100%)"}],{duration:750,easing:"cubic-bezier(.6,0,.2,1)"}); }
-  for (const [k,v] of Object.entries(o)) el.style.setProperty("--" + k, v);
-  el.style.setProperty("--titleface", d[3] === "Rules" ? "'Cormorant Garamond',serif" : "'IM Fell English',serif");
-  el.classList.add("dressed"); el.querySelector("h2").textContent = title || "Read To Me";
+  binding();
+  const d = design(), id = [...d,HQ].join(), el = q("closed"), ticket = ++asked;
+  { const h = el.querySelector("h2"), t = title || "Read To Me"; if (h.textContent !== t) h.textContent = t; h.classList.toggle("long", t.length > 12);
+    const a = el.querySelector(".author"); if (a.textContent !== author) a.textContent = author; }
   press(q("sets"), names.find(n => SETS[n].join() === d.join())); d.forEach((v,k) => press(q("p"+k), v));
+  const paint = o => { if (ticket !== asked) return;
+    for (const k of ["art","mat","mask","hue","metal","foil"]) el.style.setProperty("--" + k, o[k]);
+    el.style.setProperty("--titleface", d[3] === "Rules" ? "'Cormorant Garamond',serif" : "'IM Fell English',serif");
+    el.classList.add("dressed");
+    try { localStorage.setItem("coverLast", JSON.stringify([title || "Read To Me", el.style.getPropertyValue("--titleface"), author])); } catch {} };
+  const put = o => { if (ticket !== asked) return; paint(o); remember(id,o); };
+  if (!el.classList.contains("dressed")) {                                 // first visit: a light copy at once, the sharp one right after
+    let have = made.has(id); try { have ||= JSON.parse(localStorage.getItem("coverArt"))?.id === id; } catch {}
+    if (have || noHelp) return put(cover(d)); }
+  if (made.has(id)) return put(made.get(id));
+  let sharp = false;
+  if (!document.body.classList.contains("studio")) {} else if (!noHelp && !made.has([...d,SKETCH].join())) want(d,SKETCH,0).then(o => ready(o).then(() => { if (!sharp && ticket === asked) paint(o); }));
+  else if (!noHelp) paint(made.get([...d,SKETCH].join()));
+  return want(d,HQ,0).then(o => ready(o).then(() => { sharp = true; put(o); }));
 }
 const keep = d => { store.set("cover:" + key, d); dress(); };
-const set = (k,v) => { const d = design(); d[k] = v; keep(d); swatches(); };
-/* thumbnails are real miniature covers */
-const MINI = (devicePixelRatio || 1) > 1 ? 180 : 140, jobs = [];
-const work = () => { jobs.shift()?.(); if (jobs.length) setTimeout(work, 16); };
-function art(i, list){ const done = made.get([...list,MINI].join()); if (done) return void (i.style.backgroundImage = done.art);
-  jobs.push(() => i.style.backgroundImage = cover(list,MINI).art); if (jobs.length === 1) setTimeout(work, 30); }
-function swatches(){
-  const d = design();
-  tiles(q("p0"), Object.keys(MATS), (i,n) => art(i,[n,d[1],d[2],"None"]), n => set(0,n));
-  tiles(q("p1"), Object.keys(COLOR), (i,n) => i.style.background = `radial-gradient(circle at 32% 26%,#fff6,transparent 45%),radial-gradient(circle,${COLOR[n]} 55%,#0007 140%),${COLOR[n]}`, n => set(1,n));
-  tiles(q("p2"), Object.keys(METAL), (i,n) => { const m = METAL[n]; i.style.background = !m ? `radial-gradient(circle,transparent 30%,#0008 36%,#fff5 44%,transparent 50%),${COLOR[d[1]]}` : `conic-gradient(from 210deg,${m[1]},${m[3]},${m[2]},${m[0]},${m[2]},${m[3]},${m[1]})`; }, n => set(2,n));
-  tiles(q("p3"), ENG, (i,n) => art(i,[d[0],d[1],d[2],n]), n => set(3,n));
-  d.forEach((v,k) => press(q("p"+k), v));
+const set = (k,v) => { const d = design(); d[k] = v; keep(d); swatches(); ahead(); };
+/* thumbnails are real miniature covers, repainted in place */
+const MINI = (devicePixelRatio || 1) > 1 ? 180 : 140;
+function art(i, list){ const k = list.join(), done = made.get(k+","+MINI); i.dataset.want = k; if (done) return void (i.style.backgroundImage = done.art);
+  want(list,MINI,1).then(o => { if (i.dataset.want === k) i.style.backgroundImage = o.art; }); }
+function build(){
+  tiles(q("sets"), names, () => {}, n => { keep(SETS[n]); swatches(); ahead(); });
+  [Object.keys(MATS), Object.keys(COLOR), Object.keys(METAL), ENG].forEach((list,k) => tiles(q("p"+k), list, () => {}, n => set(k,n)));
+  for (const b of q("sets").children) art(b.firstChild, SETS[b.dataset.n]);
 }
-const use = b => { if (b) { key = b.key; title = b.title; dress(); } };
+const specOf = b => { const box = b.parentElement.id; if (box === "sets") return SETS[b.dataset.n]; const d = design(); d[+box[1]] = b.dataset.n; return d; };
+function swatches(){
+  bindTiles();
+  const d = design();
+  for (const b of q("p0").children) art(b.firstChild, [b.dataset.n,d[1],d[2],"None"]);
+  for (const b of q("p1").children) { const n = b.dataset.n; b.firstChild.style.background = `radial-gradient(circle at 32% 26%,#fff6,transparent 45%),radial-gradient(circle,${COLOR[n]} 55%,#0007 140%),${COLOR[n]}`; }
+  for (const b of q("p2").children) { const m = METAL[b.dataset.n]; b.firstChild.style.background = !m ? `radial-gradient(circle,transparent 30%,#0008 36%,#fff5 44%,transparent 50%),${COLOR[d[1]]}` : `conic-gradient(from 210deg,${m[1]},${m[3]},${m[2]},${m[0]},${m[2]},${m[3]},${m[1]})`; }
+  for (const b of q("p3").children) art(b.firstChild, [d[0],d[1],d[2],b.dataset.n]);
+  d.forEach((v,k) => press(q("p"+k), v)); press(q("sets"), names.find(n => SETS[n].join() === d.join()));
+}
+/* draw the choices you can see first, then the rest, before they are tapped */
+let later;
+function ahead(wait=60){
+  clearTimeout(later); later = setTimeout(() => {
+    if (!dlg.open || noHelp || !dlg.classList.contains("cover")) return;
+    for (const j of jobs.values()) if (!j.busy && j.pri > 1) jobs.delete(j.id);
+    const view = dlg.getBoundingClientRect(), list = [...dlg.querySelectorAll("#sets button,#p0 button,#p1 button,#p2 button,#p3 button")].map(b => { const r = b.getBoundingClientRect();
+      return [r.bottom > view.top && r.top < view.bottom, specOf(b)]; }).sort((a,b) => b[0]-a[0]);
+    for (const [seen,d] of list) if (!made.has([...d,HQ].join())) want(d,SKETCH,seen ? 2 : 2.4);      // a quick proof of every choice first
+    for (const [seen,d] of list.slice(0, phone ? 46 : 100)) want(d,HQ,seen ? 3 : 4);                  // then each one at full sharpness
+  }, wait);
+}
+const near = e => { const b = e.target.closest?.("#sets button,#p0 button,#p1 button,#p2 button,#p3 button"); if (b && !noHelp) want(specOf(b),HQ,e.type === "pointerdown" ? 0 : 1); };
+dlg.addEventListener("pointerdown", near); dlg.addEventListener("pointerover", near);
+dlg.addEventListener("scroll", () => ahead(200), {passive:true});
+const use = b => { if (b) { key = b.key; title = b.title; const a = String(b.meta_?.author || "").trim(); author = a && "—" + a; return dress(); } };
 const show0 = show; show = b => { const r = show0(b); use(b); return r; };
 const saved0 = openSaved; openSaved = b => { use(b); return saved0(b); };
-const boot = () => { dress();
+try { const k = JSON.parse(localStorage.getItem("coverArt")); if (k?.v === 2) made.set(k.id, k.out); } catch {}
+const boot = () => { const first = dress();
   lastBook().then(use).catch(() => {}).then(() => Promise.all(["--art","--mat"].map(k => { const im = new Image(); im.src = q("closed").style.getPropertyValue(k).slice(4,-1); return im.decode().catch(() => {}); })))
-    .then(() => { document.documentElement.classList.add("ready"); setTimeout(() => window.paperReady(), 1300); }); };
+    .then(() => Promise.race([Promise.all([first, document.fonts.ready]), new Promise(ok => setTimeout(ok, 4000))])).then(() => { document.documentElement.classList.add("ready"); setTimeout(() => window.paperReady(), 1300); }); };
 let kept; try { kept = localStorage.getItem("coverArt"); } catch {}
 if (kept) boot(); else { let go = () => { go = () => {}; boot(); }; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => go()))); setTimeout(() => go(), 900); }   // a first visit has to paint the cover: show the room before doing so
 
 /* ---------- in quiet moments, prepare the pictures before they are asked for ---------- */
 const idle = f => window.requestIdleCallback ? requestIdleCallback(f, {timeout:3000}) : setTimeout(f, 150);
 const spare = Object.values(SETS);
-const warm = () => { if (!thumbNext()) { const next = spare.shift(); if (!next) return; cover(next, MINI); } setTimeout(() => idle(warm), 90); };
+const warm = () => { if (!thumbNext()) { const next = spare.shift(); if (!next) { if (!noHelp && !dlg.open) { build(); swatches(); } return; } want(next, MINI, 1); } setTimeout(() => idle(warm), 90); };
 setTimeout(() => idle(warm), 3500);
 
 /* ---------- the studio sits beside the book and closes on a tap anywhere else ---------- */
-let leaving = null;
+let leaving = null, entering = 0, readying = 0;
+const cue = f => { let done = false; const run = () => { if (!done) { done = true; f(); } }; window.takeoff = run; setTimeout(run, 200); };   // the turning book calls this as it takes off
+window.snapFront = () => { const f = document.querySelector("#closed .scene .face.front");
+    window.shot = {w:f.offsetWidth, h:f.offsetHeight, rect:f.getBoundingClientRect(), kids:[...f.querySelectorAll("*:not(#sheen)")].map(e => { const c = getComputedStyle(e);
+      let css = "font-family,font-size,font-weight,font-style,line-height,letter-spacing,padding,margin,width,height,display,flex-direction,align-items,justify-content,gap,text-align,white-space,box-sizing".split(",").map(k => k + ":" + c.getPropertyValue(k)).join(";");
+      if (e.parentElement === f) css += `;position:absolute;box-sizing:border-box;margin:0;left:${e.offsetLeft-2}px;top:${e.offsetTop}px;width:${e.offsetWidth+4}px;height:${e.offsetHeight}px;max-width:none;max-height:none`;
+      return css + ";opacity:1;visibility:visible;animation:none;transition:none"; })}; };
 const open = mode => { leaving?.cancel(); leaving = null; dlg.className = mode; q("looktitle").textContent = mode === "paper" ? "Paper Gallery" : "Cover Studio"; dlg.scrollTop = 0;
   if (mode === "paper") { dlg.show(); gallery(); return; }
-  dress(); tiles(q("sets"), names, (i,n) => art(i,SETS[n]), n => { keep(SETS[n]); swatches(); });
-  swatches(); press(q("sets"), names.find(n => SETS[n].join() === design().join())); dlg.show(); document.body.classList.add("studio"); };
-const shut = () => { if (!dlg.open || leaving) return; document.body.classList.remove("studio"); document.querySelector("#closed .book3").style.rotate = "";
-  const sheet = innerWidth <= 700, away = dlg.classList.contains("paper") ? "translateY(-12px) scale(.96)" : sheet ? "translateY(100%)" : "translateX(100%)";
-  leaving = dlg.animate([{transform:"none",opacity:1},{opacity:.85,offset:.5},{transform:away,opacity:0}], {duration:calm.matches ? 1 : 650, easing:"cubic-bezier(.45,0,.25,1)", fill:"forwards"});
-  leaving.onfinish = () => { dlg.close(); leaving.cancel(); leaving = null; }; };
+  build(); dlg.show(); swatches(); dress();                     // ready before anything moves
+  clearTimeout(readying); readying = setTimeout(() => { if (dlg.open && !leaving) ahead(); }, 1700);   // the rest once all is still
+  const enter = () => { if (!dlg.open || leaving) return;
+    if (!document.body.classList.contains("studio") && !document.getElementById("viewer")) window.snapFront();
+    if (dlg.classList.contains("wait")) cue(() => { if (dlg.open && !leaving) dlg.classList.add("go"); });
+    document.body.classList.add("studio"); q("closed").classList.remove("tucked"); };
+  clearTimeout(entering);
+  if (document.body.classList.contains("studio") || document.getElementById("viewer") || calm.matches) return enter();
+  q("closed").classList.add("tucked"); dlg.classList.add("wait"); entering = setTimeout(enter, 430); };   // as the last box fades
+const shut = () => { if (!dlg.open || leaving) return; clearTimeout(entering); clearTimeout(readying); window.takeoff = null; q("closed").classList.remove("tucked");
+  if (dlg.classList.contains("wait") && !dlg.classList.contains("go") && !document.body.classList.contains("studio")) return dlg.close();   // still out of sight
+  for (const j of jobs.values()) if (!j.busy && j.pri > 1) jobs.delete(j.id);          // drop work queued ahead, so leaving stays smooth
+  const from = getComputedStyle(dlg).transform;
+  document.body.classList.remove("studio"); document.querySelector("#closed .book3").style.rotate = "";
+  const sheet = innerWidth <= 700, paper = dlg.classList.contains("paper"), away = paper ? "translateY(-12px) scale(.96)" : sheet ? "translateY(100%)" : "translateX(100%)";
+  leaving = dlg.animate([{transform:from,opacity:1},{opacity:paper ? .85 : 1,offset:paper ? .5 : .7},{transform:away,opacity:0}],
+    {duration:calm.matches ? 1 : paper ? 440 : 880, easing:paper ? "cubic-bezier(.45,0,.25,1)" : "cubic-bezier(.65,0,.35,1)", fill:"forwards"});
+  const going = leaving;
+  if (!paper && !calm.matches && document.getElementById("viewer")) { going.pause(); cue(() => { if (going.playState === "paused") going.play(); }); }   // leave as the book does
+  going.onfinish = () => { dlg.close(); going.cancel(); leaving = null; }; };
 let swallow = false;
-addEventListener("pointerdown", e => { swallow = dlg.open && !leaving && !dlg.contains(e.target); if (swallow) { shut(); e.stopPropagation(); e.preventDefault(); } }, true);
+addEventListener("pointerdown", e => { swallow = dlg.open && !leaving && !dlg.contains(e.target) && !e.target.closest?.("#viewer button, #viewer .stage"); if (swallow) { shut(); e.stopPropagation(); e.preventDefault(); } }, true);
 addEventListener("click", e => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
 addEventListener("keydown", e => { if (dlg.open && e.key === "Escape") { shut(); e.stopPropagation(); } }, true);
 addEventListener("pointermove", e => { if (!dlg.open || leaving || calm.matches || dlg.contains(e.target)) return; const x = e.clientX/innerWidth;
@@ -3236,6 +3546,350 @@ function gallery(){
     if (p && !i.dataset.real) setTimeout(() => { i.dataset.real = 1; i.style.background = `${relief(n)},${n === "Manuscript" ? VELLUM + "," : n === "Aged" ? spots(14,.28) + "," : ""}radial-gradient(ellipse at center,transparent 50%,${p[2]}),${p[0]}`; }, 60 + k*70);
   });
 }
+})();
+</script>
+<!-- the turning book: inspect the cover from every side while the studio is open -->
+<style>
+#viewer{--vw:calc(var(--bw)*.84);--vh:calc(var(--bh)*.84);--d:calc(var(--vw)*.19);position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2.4dvh,22px);pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#viewer *{-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+#viewer>*,#viewer .vline>*{pointer-events:auto}
+body.viewing #closed .scene,body.viewing #covmsg{visibility:hidden}
+#viewer .vline{display:flex;align-items:center;gap:clamp(8px,5vw,70px);pointer-events:none}
+#viewer .stage{position:relative;width:var(--vw);height:var(--vh);perspective:2400px;cursor:grab;touch-action:none}
+#viewer .stage:active{cursor:grabbing}
+#viewer .solid{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+#viewer .f{position:absolute;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--metal)}
+#viewer .f>u{position:absolute;inset:0;pointer-events:none;background:#000;opacity:0}
+#viewer .f.core{background:var(--hue);box-shadow:none}
+#viewer .f.front,#viewer .back{inset:0 0 0 -.5px;background:var(--art) center/100% 100%;box-shadow:inset 0 0 26px #0006}
+#viewer .f.front{border-radius:0 12px 12px 0;transform:translateZ(calc(var(--d)/2));background:var(--mat) center/cover;box-shadow:none;display:block}
+#viewer .back{inset:0 -.5px 0 0;border-radius:12px 0 0 12px;transform:rotateY(180deg) translateZ(calc(var(--d)/2))}
+/* the back board: plain hide, mirrored so that its joint lies beside the spine */
+#viewer .back{background:var(--hue,var(--b1))}
+#viewer .back .hide{opacity:1;position:absolute;inset:0;background:var(--mat) center/100% 100%;transform:scaleX(-1)}
+#viewer .back::before{content:"";position:absolute;z-index:1;right:4.4%;top:0;bottom:0;width:2.8%;background:linear-gradient(90deg,#0000,#0007 34%,#0003 52%,#ffffff30 76%,#0000)}
+#viewer .back::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 2px 0 2px #ffffff2e,inset 0 2px 2px #ffffff24,inset 0 -3px 3px #0007,inset 0 0 26px #0005}
+#viewer .back .lustre{opacity:1;position:absolute;inset:0;background:linear-gradient(115deg,#0000 30%,#ffffff17 50%,#0000 70%) var(--gl,50%) 0/300% 100%}
+/* page edges in the same cream and gilt as the closed book */
+#viewer .fore{top:0;height:100%;width:calc(var(--d) + 1px);left:calc((var(--vw) - var(--d) - 1px)/2);transform:rotateY(90deg) translateZ(calc(var(--vw)/2 - 1px));
+  background:linear-gradient(90deg,var(--hue) 0 6px,#0007 6px 8px,#0000 24% 76%,#0007 calc(100% - 8px) calc(100% - 6px),var(--hue) calc(100% - 6px)),repeating-linear-gradient(90deg,#efe3c2 0 1px,#b59a66 1px 2px,#e8d9b2 2px 3px,#a98c58 3px 4px)}
+#viewer .top,#viewer .bottom{left:-.5px;width:calc(100% - 2px);height:calc(var(--d) + 1px);top:calc((var(--vh) - var(--d) - 1px)/2);
+  background:linear-gradient(var(--hue) 0 6px,#0007 6px 8px,#0000 24% 76%,#0007 calc(100% - 8px) calc(100% - 6px),var(--hue) calc(100% - 6px)),repeating-linear-gradient(#efe3c2 0 1px,#b59a66 1px 2px,#e8d9b2 2px 3px,#a98c58 3px 4px)}
+#viewer .top{transform:rotateX(90deg) translateZ(calc(var(--vh)/2 - 1px))}
+#viewer .bottom{transform:rotateX(-90deg) translateZ(calc(var(--vh)/2 - 1px))}
+/* one seamless spine; light and shade give it its gentle round */
+#viewer .spine{top:0;height:100%;width:calc(var(--d) + 1.5px);left:calc((var(--vw) - var(--d) - 1.5px)/2);transform:rotateY(-90deg) translateZ(calc(var(--vw)/2));
+  background:linear-gradient(90deg,#000b,#0004 12%,#fff2 36%,#fff3 48%,#0000 66%,#0005 88%,#0008),var(--mat) center/cover}
+#viewer .spine::before{content:"";position:absolute;inset:2.4% 0;background:linear-gradient(var(--metal) 0 0) top/100% 3px,linear-gradient(var(--metal) 0 0) 0 7px/100% 1px,linear-gradient(var(--metal) 0 0) 0 calc(100% - 7px)/100% 1px,linear-gradient(var(--metal) 0 0) bottom/100% 3px,
+  linear-gradient(#0000,#fff4,#0006) 0 16%/100% 9px,linear-gradient(#0000,#fff4,#0006) 0 84%/100% 9px;background-repeat:no-repeat;opacity:.9}
+#viewer .spine span{position:relative;writing-mode:vertical-rl;max-height:62%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:700 calc(var(--d)*.36) var(--titleface,serif);text-shadow:0 1px 2px #000,0 0 6px #000a}
+#viewer .f.core{position:absolute}
+#viewer .f.lining{background:linear-gradient(#0005,#0005),var(--hue)}
+#viewer .f.rim{background:linear-gradient(#ffffff1f,#0003),var(--hue)}
+#viewer .fore{background:linear-gradient(90deg,var(--hue) 0 8%,#0006 8% 12%,#0000 30% 70%,#0006 88% 92%,var(--hue) 92%),repeating-linear-gradient(90deg,#f3e8c8 0 1px,#cdb479 1px 2px,#e9d9ab 2px 3px)}
+#viewer .top,#viewer .bottom{background:linear-gradient(var(--hue) 0 8%,#0006 8% 12%,#0000 30% 70%,#0006 88% 92%,var(--hue) 92%),repeating-linear-gradient(#f3e8c8 0 1px,#cdb479 1px 2px,#e9d9ab 2px 3px)}
+#viewer h3{margin:0;max-width:80%;max-height:2.5em;overflow:hidden;font:700 calc(var(--vw)*.11)/1.2 var(--titleface,serif);overflow-wrap:anywhere;text-shadow:0 1px 1px #000a}
+#viewer .f small{color:var(--metal);font:italic 700 calc(var(--vw)*.042) Georgia,serif;margin-top:calc(var(--vh)*.08);text-shadow:0 1px 1px #000a}
+#viewer .back b{font:calc(var(--vw)*.14) Georgia,serif;text-shadow:0 1px 2px #000b}
+#viewer .skin span{writing-mode:vertical-rl;max-height:56%;overflow:hidden;white-space:nowrap;font:700 calc(var(--d)*.3) var(--titleface,serif);text-shadow:0 1px 2px #000,0 0 6px #000a}
+#viewer .glint{position:absolute;inset:0;background:linear-gradient(115deg,#0000 35%,#fffc 50%,#0000 65%) var(--gl,50%) 0/300% 100%;-webkit-mask:var(--mask) center/100% 100%;mask:var(--mask) center/100% 100%}
+#viewer .shade{position:relative;z-index:-1;width:var(--vw);height:14px;margin-top:-6px;border-radius:50%;background:radial-gradient(closest-side,#0008,#0000)}
+#viewer .arrow{width:46px;height:46px;flex:none;padding:0;border-radius:50%;border:1px solid #c9a24a88;background:var(--card);color:var(--ink);font:22px/1 system-ui;box-shadow:0 6px 16px #0004}
+#viewer .views{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+#viewer .views button{border-radius:20px;min-height:0;padding:6px 13px;font-size:13px}
+#viewer .views [aria-pressed=true]{background:linear-gradient(#e8cb7c,#b88f36);color:#241a05;border-color:#b88f36}
+#viewer .arrow,#viewer .views,#viewer .shade{opacity:0;transition:opacity .45s ease,scale .2s ease,filter .2s}
+#viewer.on .shade{opacity:1}
+#viewer:not(.settled) .arrow{scale:.55}
+#viewer.on.settled .arrow,#viewer.on.settled .views{opacity:1;transition:opacity .5s ease var(--at),scale .55s cubic-bezier(.2,.9,.3,1.25) var(--at),translate .55s cubic-bezier(.2,.8,.2,1) var(--at),filter .2s}
+#viewer:not(.settled) .views{translate:0 10px}
+#viewer.ready :is([data-go],.views){--at:0s!important}
+#viewer [data-go=up]{--at:0s}#viewer [data-go=right]{--at:.05s}#viewer [data-go=down]{--at:.1s}#viewer [data-go=left]{--at:.15s}#viewer .views{--at:.2s}
+#viewer.off{transition:opacity .22s ease;opacity:0}
+#viewer.off *{pointer-events:none!important}
+@media(max-width:700px),(max-height:500px){#viewer{gap:6px;--vw:calc(var(--bw)*.82);--vh:calc(var(--bh)*.82)}#viewer .vline{gap:18px}#viewer .arrow{width:36px;height:36px;font-size:18px}#viewer .views button{padding:4px 9px;font-size:12px}#viewer .shade{display:none}}
+</style>
+<style>
+/* ---------- one book: closed and turning share the spine, the page edge and the shadow ---------- */
+#closed{--sp:.028}#closed[data-binding="Antique cords"]{--sp:.034}#closed[data-binding=Stitched]{--sp:.018}#closed[data-binding=Paperback]{--sp:.008}
+#closed .board{inset:0!important;border-radius:4px 12px 12px 4px;box-shadow:0 24px 48px #0006}
+#closed .book3 .block{box-shadow:none}
+#bulge{position:absolute;pointer-events:none;top:0;bottom:0;left:calc(var(--bw)*var(--sp)*-1);width:calc(var(--bw)*var(--sp) + 2px);transform:translateZ(14px);border-radius:5px 0 0 5px;overflow:hidden;
+  background:linear-gradient(90deg,#fff3,#0001 14%,#0001),var(--mat,linear-gradient(var(--b2),var(--b2))) center/auto 100%;transition:opacity .45s ease .9s}
+#pageedge{position:absolute;pointer-events:none;left:100%;top:7px;bottom:7px;width:7px;transform:translateZ(14px);border-radius:0 3px 3px 0;box-shadow:2px 6px 10px #0005;
+  background:repeating-linear-gradient(90deg,#f6eed6 0 1px,#c4a972 1px 2px,#ebdcb4 2px 3px);transition:opacity .45s ease .9s}
+.open :is(#bulge,#pageedge){opacity:0;transition:opacity .35s ease}
+#viewer .f.spine{overflow:visible;display:block;background:none;transform-style:preserve-3d;backface-visibility:visible;-webkit-backface-visibility:visible}
+#viewer .spine::before,#viewer .spine>u{display:none}
+#viewer .strip{position:absolute;top:0;height:100%;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+#viewer .strip>u{position:absolute;inset:0;background:#000;opacity:0}
+#viewer .wrap{position:absolute;top:0;height:100%;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,#0007,#0002 18%,#fff2 42%,#fff3 52%,#0001 75%,#0001),var(--mat) center/cover}
+#viewer .wrap::before,#bulge::before{content:"";position:absolute;inset:2.4% 0;background:linear-gradient(var(--metal,#d9b45a) 0 0) top/100% 3px,linear-gradient(var(--metal,#d9b45a) 0 0) bottom/100% 3px,linear-gradient(var(--metal,#d9b45a) 0 0) 0 14%/100% 3px,linear-gradient(var(--metal,#d9b45a) 0 0) 0 86%/100% 3px,linear-gradient(#0000,#fff5,#0008) 0 15%/100% 9px,linear-gradient(#0000,#fff5,#0008) 0 85%/100% 9px;background-repeat:no-repeat}
+#closed[data-binding="Antique cords"] :is(#viewer .wrap,#bulge)::before{inset:6% 0;background:repeating-linear-gradient(#0000 0,#fff6 1.5%,#0000 3.5%,#000b 5%,#0000 6.5%,#0000 calc(25% - 1.5%))}
+#closed[data-binding=Paperback] :is(#viewer .wrap,#bulge)::before,#closed[data-binding=Stitched] :is(#viewer .wrap,#bulge)::before{display:none}
+#closed[data-binding=Paperback] .face.front{border-radius:2px 4px 4px 2px;box-shadow:inset 0 0 10px #0003}
+#closed[data-binding=Paperback] .board{border-radius:2px 4px 4px 2px}
+#closed[data-binding=Paperback] #bulge{border-radius:3px 0 0 3px}
+#closed[data-binding=Paperback] #pageedge{width:5px;top:1px;bottom:1px;background:repeating-linear-gradient(90deg,#fdfaf2 0 1px,#d9d2bd 1px 2px)}
+#closed[data-binding=Paperback] .face.front::before{content:"";display:block;left:20px;width:5px;z-index:0;background:linear-gradient(90deg,#0006,#fff7,#0002)}
+#closed[data-binding=Paperback] #viewer :is(.front,.back){border-radius:2px}
+#closed[data-binding=Stitched] .face.front::before{content:"";display:block;position:absolute;left:0;top:4%;bottom:4%;width:28px;z-index:1;pointer-events:none;filter:drop-shadow(0 2px 1px #000b);
+  background:linear-gradient(90deg,#0000 25px,#f0e2bf 25px),repeating-linear-gradient(#f0e2bf 0 .5%,#0000 .5% 14.2142%)}
+#closed[data-binding=Stitched] :is(#viewer .wrap,#bulge)::after{content:"";position:absolute;inset:4% 0;background:repeating-linear-gradient(#f0e2bf 0 .5%,#0000 .5% 14.2142%)}
+#viewer .cap{position:absolute;left:0;width:100%;height:var(--b);background:linear-gradient(#0005,#0002),var(--hue)}
+#viewer .head{bottom:100%;transform-origin:50% 100%;transform:rotateX(-90deg);border-radius:50% 50% 0 0/100% 100% 0 0}
+#viewer .tail{top:100%;transform-origin:50% 0;transform:rotateX(90deg);border-radius:0 0 50% 50%/0 0 100% 100%}
+/* what the resting book shows; it melts into the real page edges as the book turns */
+#viewer .rest{position:absolute;inset:0;pointer-events:none;border-radius:4px 12px 12px 4px;box-shadow:0 24px 48px #0006}
+#viewer .rest #pageedge{transform:none}
+#closed{transition:opacity .7s!important}
+#viewer.off{transition:opacity .45s ease-in-out!important;pointer-events:none}#viewer.off *{pointer-events:none!important}
+#viewer .under{position:absolute;top:0;height:100%;background:var(--mat) center/cover,var(--hue);backface-visibility:visible}
+#viewer .head{bottom:calc(100% - 1px)!important}#viewer .tail{top:calc(100% - 1px)!important}
+#viewer .pg{position:absolute;border-radius:0 3px 3px 0;background:repeating-linear-gradient(90deg,#f6eed6 0 1px,#c4a972 1px 2px,#ebdcb4 2px 3px)}
+#viewer .fore{background:repeating-linear-gradient(90deg,#f6eed6 0 1px,#c4a972 1px 2px,#ebdcb4 2px 3px)!important}
+#viewer .f.top,#viewer .f.bottom{background:linear-gradient(#3b250866,#0000 9% 91%,#3b250866),repeating-linear-gradient(#f6eed6 0 1px,#c4a972 1px 2px,#ebdcb4 2px 3px)}
+#closed[data-binding=Paperback] #viewer .f:is(.top,.bottom){background:repeating-linear-gradient(#fdfaf2 0 1px,#d9d2bd 1px 2px)}
+#closed[data-binding=Paperback] #viewer .pg,#closed[data-binding=Paperback] #viewer .fore{background:repeating-linear-gradient(90deg,#fdfaf2 0 1px,#d9d2bd 1px 2px)!important}
+#viewer .f.front{inset:0!important}
+#viewer .solid{will-change:auto!important}
+#closed.dressed .face h2{animation:none!important;background-position:50% 0!important}
+/* a rounded shoulder where the spine turns into the front */
+#closed.dressed .face.front{border-radius:5px 12px 12px 5px;box-shadow:inset 7px 0 7px -5px #ffffff38,inset 16px 0 14px -11px #0007,inset 0 0 18px #0006,inset -3px 0 3px #fff2}
+#closed[data-binding=Paperback].dressed .face.front{border-radius:2px 4px 4px 2px;box-shadow:inset 6px 0 7px -5px #ffffff30,inset 0 0 10px #0003}
+/* the floor shadow waits for the book to land */
+#viewer .shade{opacity:0!important;transition:opacity .15s ease!important}
+#viewer.settled .shade{opacity:1!important;transition:opacity .6s ease .05s!important}
+/* the four boxes of the closed book: they arrive one after another, and leave in the reverse order */
+#closed .scene .face .covbtns{transition:visibility 0s}
+#closed .scene .face :is(.plate,.covbtns>button){transition:opacity .45s ease var(--in),translate .6s cubic-bezier(.2,.8,.2,1) var(--in),filter .45s ease var(--in),scale .3s}
+#closed .scene .face button.plate{--in:0s;--out:.12s;transition:opacity .45s ease var(--in),translate .6s cubic-bezier(.2,.8,.2,1) var(--in),filter .45s ease var(--in),visibility 0s}
+.covbtns>:nth-child(1){--in:.05s;--out:.09s}.covbtns>:nth-child(2){--in:.1s;--out:.06s}.covbtns>:nth-child(3){--in:.15s;--out:.03s}.covbtns>:nth-child(4){--in:.2s;--out:0s}
+#closed.tucked .scene .face :is(.plate,.covbtns>button),body:is(.studio,.viewing) #closed .scene .face :is(.plate,.covbtns>button){opacity:0;translate:0 12px;filter:blur(4px);pointer-events:none;
+  transition:opacity .28s ease var(--out),translate .3s cubic-bezier(.4,0,.2,1) var(--out),filter .28s ease var(--out)}
+#closed.tucked .scene .face :is(.plate,.covbtns),body:is(.studio,.viewing) #closed .scene .face :is(.plate,.covbtns){visibility:hidden;transition:visibility 0s .45s}
+#closed.tucked .scene .face button.plate,body:is(.studio,.viewing) #closed .scene .face button.plate{transition:opacity .28s ease var(--out),translate .3s cubic-bezier(.4,0,.2,1) var(--out),filter .28s ease var(--out),visibility 0s .45s}
+/* once the turning book has taken over, nothing of the resting one may show through */
+body.viewing #closed .scene .face :is(.plate,.covbtns){visibility:hidden!important;transition:none!important}
+.author:empty{display:none}
+/* long book names: a little smaller, up to three lines, so the whole name shows */
+#closed#closed .face h2.long{font-size:clamp(22px,3.8vh,32px);max-width:96%;max-height:none;flex-shrink:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3}
+@media(max-width:700px){body.studio #closed#closed .face h2.long{font-size:20px}}
+.author{max-width:100%;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){#closed .scene .face :is(.plate,.covbtns>button){transition:none!important;translate:none!important;filter:none!important}}
+</style>
+<script>
+(() => {
+const closed = document.getElementById("closed"), look = document.getElementById("look"), still = matchMedia("(prefers-reduced-motion:reduce)");
+const VIEWS = {Front:[0,0], Angle:[-8,28], Spine:[0,78], Back:[0,180], Pages:[-10,-70]};
+let box, solid, faces, raf, rx = 0, ry = 0, tx = 0, ty = 0, vx = 0, vy = 0, spin = false, drag = null, last = 0, leaving = false;
+const clamp = v => Math.max(-75, Math.min(75, v)), N = 9, ease = t => t < .5 ? 4*t*t*t : 1 - (-2*t+2)**3/2;
+let p = 0, tween = null, book, stage, shown = "", still0 = null, whirl = null;
+function make(){
+  const f = (cls, n, inner="") => `<div class="f ${cls}" data-n="${n}">${inner}<u></u></div>`;
+  const d = document.createElement("div"); d.id = "viewer";
+  d.innerHTML = `<button class="arrow" data-go="up" aria-label="See the top">↑</button>
+  <div class="vline"><button class="arrow" data-go="left" aria-label="Turn towards the spine">←</button>
+  <div class="stage" aria-label="Your book. Drag to turn it."><div class="solid">
+    ${f("core","0,0,1")}${f("core","0,0,-1")}${f("core","-1,0,0")}
+    ${f("front","0,0,1")}
+    ${f("back","0,0,-1",'<i class="hide"></i><i class="lustre"></i>')}
+    ${f("spine","-1,0,0","<span></span>")}${f("fore","1,0,0")}${f("top","0,-1,0")}${f("bottom","0,1,0")}</div></div>
+  <button class="arrow" data-go="right" aria-label="Turn towards the pages">→</button></div>
+  <div class="shade"></div><button class="arrow" data-go="down" aria-label="See the bottom">↓</button>
+  <div class="views">${[...Object.keys(VIEWS),"⟳ Spin"].map(n => `<button data-view="${n}" aria-pressed="false">${n}</button>`).join("")}</div>`;
+  return d;
+}
+function shape(){                       // measure once: spine arc, hidden inner box, lettering where the real cover has it
+  const soft = closed.dataset.binding === "Paperback", W = stage.offsetWidth, D = W*(soft ? .11 : .19);
+  box.style.setProperty("--d", D + "px");
+  const [c1,c2,c3] = solid.querySelectorAll(".core"), i = 1.5;
+  Object.assign(c1.style, {inset:`${i}px ${i}px ${i}px 0`, transform:`translateZ(${D/2-i}px)`});
+  Object.assign(c2.style, {inset:`${i}px 0 ${i}px ${i}px`, transform:`rotateY(180deg) translateZ(${D/2-i}px)`});
+  Object.assign(c3.style, {top:i+"px", bottom:i+"px", width:D-i + "px", left:(W-D+i)/2 + "px", transform:`rotateY(-90deg) translateZ(${W/2-i/3}px)`});
+  const thin = closed.dataset.binding === "Paperback", k = W/(window.shot?.w || W), T = thin ? 1.5 : Math.max(3, D*.07), IN = (thin ? 1 : 7)*k, OUT = (thin ? 5 : 7)*k;
+  walls(W, stage.offsetHeight, D, T, IN, OUT, thin ? 2 : 10);
+  faces = [...solid.querySelectorAll(".f")].map(e => [e, e.dataset.n.split(",").map(Number), e.querySelector("u")]);
+  copyFront(); round(W, D);
+  solid.querySelector(".rest")?.remove();
+  const rest = document.createElement("div"); rest.className = "rest"; rest.style.transform = `translateZ(${D/2-1}px)`;
+  solid.append(rest);
+  solid.querySelectorAll(":scope > .pg").forEach(e => e.remove());
+  const paper = closed.dataset.binding === "Paperback", u = W/(window.shot?.w || W), out = (paper ? 5 : 7)*u, inset = (paper ? 1 : 7)*u, fore = solid.querySelector(".fore");
+  for (const z of [D/2-T, T-D/2]) { const e = document.createElement("i"); e.className = "pg"; e.style.cssText = `left:${W}px;top:${inset}px;bottom:${inset}px;width:${out}px;transform:translateZ(${z}px)`; solid.append(e); }
+  fore.style.cssText += `;top:${inset}px;height:calc(100% - ${2*inset}px);transform:rotateY(90deg) translateZ(${W/2 + out - 1}px)`;
+}
+function walls(W, H, D, T, IN, OUT, R){
+  solid.querySelectorAll(":scope > .wall").forEach(e => e.remove());
+  const wall = (cls, n, w, h, x, y, turn) => { const e = document.createElement("div"); e.className = "f wall " + cls; e.dataset.n = n; e.innerHTML = "<u></u>";
+    e.style.cssText = `left:${x - w/2}px;top:${y - h/2}px;width:${w}px;height:${h}px;transform:${turn}`; solid.append(e); return e; };
+  const cx = W/2, cy = H/2, z = D/2 - T/2;
+  for (const s of [1,-1]) {                                  // front board, then back board
+    const C = R > 2 ? 12 : 4, h = IN + C;                         // only the strips of lining that can be seen, right into the rounded corners
+    for (const top of [true, false]) {
+      const e = wall("lining", "0,0," + -s, W, h, cx, top ? h/2 - .25 : H - h/2 + .25, `translateZ(${s*(D/2 - T)}px)${s > 0 ? " rotateY(180deg)" : ""}`);
+      e.style["border" + (top ? "Top" : "Bottom") + (s > 0 ? "Left" : "Right") + "Radius"] = C + "px"; }
+    wall("rim", "0,-1,0", W - R, T + .5, (W - R)/2, cy, `translate3d(0,${-H/2}px,${s*z}px) rotateX(90deg)`);
+    wall("rim", "0,1,0", W - R, T + .5, (W - R)/2, cy, `translate3d(0,${H/2}px,${s*z}px) rotateX(-90deg)`);
+    wall("rim", "1,0,0", T + .5, H - R, cx, cy, `translate3d(${W/2}px,0,${s*z}px) rotateY(90deg)`);
+  }
+  wall("lining", "1,0,0", D - 2*T, H, cx, cy, `translateX(${1.5 - W/2}px) rotateY(90deg)`);
+  const deep = D - 2*T - .4, edge = (sel, css) => solid.querySelector(sel).style.cssText += css;
+  for (const [sel, s] of [[".top",1], [".bottom",-1]])          // head and tail of the pages, out to the fore edge
+    edge(sel, `;left:-.5px;width:${W + OUT}px;height:${deep}px;top:${(H - deep)/2}px;transform:rotateX(${s*90}deg) translateZ(${H/2 - IN}px)`);
+  edge(".fore", `;width:${deep}px;left:${(W - deep)/2}px`);
+}
+function round(W, D){                  // bend the spine into a gentle arc of narrow leather strips, each lit on its own
+  const spine = solid.querySelector(".spine"), N = 10, b = W*parseFloat(getComputedStyle(closed).getPropertyValue("--sp")), pt = i => [D*(1-Math.cos(Math.PI*i/N))/2, b*Math.sin(Math.PI*i/N)];
+  const seg = [...Array(N)].map((_,i) => { const [x0,z0] = pt(i), [x1,z1] = pt(i+1); return {x:(x0+x1)/2, z:(z0+z1)/2, l:Math.hypot(x1-x0,z1-z0), a:-Math.atan2(z1-z0,x1-x0)}; });
+  const all = seg.reduce((n,g) => n + g.l, 0); let run = 0;
+  faces = faces.filter(f => f[0] !== spine);
+  spine.innerHTML = `<i class="under" style="left:0;width:100%;transform:translateZ(-1px)"></i>` + `<i class="cap head"></i><i class="cap tail"></i>`;
+  for (const g of seg) { const e = document.createElement("div"); e.className = "strip";
+    e.style.cssText = `left:${g.x-g.l/2-1}px;width:${g.l+2}px;transform:translateZ(${g.z}px) rotateY(${g.a}rad)`;
+    e.innerHTML = `<div class="wrap" style="left:${-run}px;width:${all}px"><span></span></div><u></u>`; run += g.l; spine.append(e);
+    faces.push([e, [-Math.cos(g.a), 0, Math.sin(g.a)], e.querySelector("u"), .3]); }
+  spine.style.setProperty("--b", b + "px");
+}
+const press = n => box.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === n || (spin && b.dataset.view === "⟳ Spin")));
+function aim(x, y, name){ if (tween) return; stopSpin(); tx = clamp(x); ty = y; press(name); wake(); }
+const view = n => { stopSpin(); const [x,y] = VIEWS[n]; aim(x, y + 360*Math.round((ty-y)/360), n); };   // the short way round
+function go(dir){ stopSpin(); if (dir === "left") aim(tx, ty+45); else if (dir === "right") aim(tx, ty-45); else aim(tx + (dir === "up" ? -35 : 35), ty); }
+function copyFront(){                  // the very same front as the closed book: lettering, frame, hinge and light
+  const src = closed.querySelector(".scene .face.front"), c = src.cloneNode(true), w = window.shot?.w || src.offsetWidth, h = window.shot?.h || src.offsetHeight, holder = box.querySelector(".front");
+  c.querySelector("#sheen")?.remove(); c.classList.add("copy");
+  c.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;margin:0;transform:scale(${stage.offsetWidth/w},${stage.offsetHeight/h});transform-origin:0 0;animation:none;transition:none;border-radius:0 12px 12px 0;pointer-events:none`;
+  if (window.shot) c.querySelectorAll("*").forEach((e,i) => { if (shot.kids[i]) e.style.cssText += ";" + shot.kids[i]; });
+  const h2 = c.querySelector("h2"); if (h2) h2.style.backgroundPosition = getComputedStyle(src.querySelector("h2")).backgroundPosition;
+  c.querySelectorAll(".plate,.covbtns").forEach(e => e.remove());
+  holder.querySelector(".copy")?.remove(); holder.prepend(c);
+}
+function title(){ copyFront();
+  const name = closed.querySelector(".scene .face h2").textContent;
+  box.querySelectorAll(".spine span").forEach(e => e.textContent = name); }
+let base;                                  // the stage, measured once: nothing is measured mid-flight
+function pose(p, rx, ry){
+  let m = "", z = 1;
+  if (p < 1) {
+    const a = window.shot?.rect || book.getBoundingClientRect(), b = base, q = 1-p, s = 1 + ((window.shot?.rect ? a.width : book.offsetWidth)/stage.offsetWidth - 1)*q;
+    z = .02 + .98*p;                        // the book is flat while it rests, so depth cannot change its outline
+    const tz = -parseFloat(box.style.getPropertyValue("--d"))/2*s*z*q + Math.sin(Math.PI*p)*45;
+    m = `translate3d(${(a.left + a.width/2 - b.left - b.width/2)*q}px,${(a.top + a.height/2 - b.top - b.height/2)*q}px,${tz}px) `;
+    z = [s, s, s*z];
+  } else z = [1,1,1];
+  const A = rx*Math.PI/180, B = ry*Math.PI/180;
+  return {transform: `${m || "translate3d(0px,0px,0px) "}scale3d(${z}) rotateX(${rx}deg) rotateY(${ry}deg)`, rest: Math.max(0, 1 - p*2.5),
+    light: faces.map(([,[x,y,w],,tone=1]) => { const X = x*Math.cos(B) + w*Math.sin(B), Z = w*Math.cos(B) - x*Math.sin(B), Y = y*Math.cos(A) - Z*Math.sin(A), V = y*Math.sin(A) + Z*Math.cos(A);
+      return Math.max(0, Math.min(.6, .5 - .55*(-.4*X - .45*Y + .8*V)))*p*tone; })};
+}
+function paint(){
+  if (p < 1 || !base) base = stage.getBoundingClientRect();
+  const o = pose(p, rx, ry), rest = solid.querySelector(".rest");
+  solid.style.transform = o.transform; if (rest) rest.style.opacity = o.rest;
+  faces.forEach(([,,u],i) => u.style.opacity = o.light[i].toFixed(3));
+  const gl = Math.round(50 + Math.sin(ry*Math.PI/90 + rx*Math.PI/180)*60) + "%"; if (gl !== shown) { shown = gl; box.querySelectorAll(".glint,.lustre").forEach(e => e.style.setProperty("--gl", gl)); }
+  box.querySelector(".shade").style.transform = ground(rx, ry);
+}
+function ground(rx, ry){                 // where the turned book would meet the table
+  const shade = box.querySelector(".shade"), W = stage.offsetWidth, H = stage.offsetHeight, D = parseFloat(box.style.getPropertyValue("--d")) || 0;
+  if (!shade.offsetHeight) return "none";
+  const A = rx*Math.PI/180, B = ry*Math.PI/180; let low = 0, left = 0, right = 0;
+  for (const x of [-W/2 - 8, W/2 + 8]) for (const y of [-H/2, H/2]) for (const z of [-D/2, D/2]) {
+    const X = x*Math.cos(B) + z*Math.sin(B), Z = z*Math.cos(B) - x*Math.sin(B), near = 2400/(2400 - y*Math.sin(A) - Z*Math.cos(A));
+    low = Math.max(low, (y*Math.cos(A) - Z*Math.sin(A))*near); left = Math.min(left, X*near); right = Math.max(right, X*near); }
+  const rest = shade.offsetTop + shade.offsetHeight/2 - stage.offsetTop - H/2;      // where the shadow sits by itself
+  return `translate(${(left + right)/2}px,${Math.min(18, Math.max(0, low + 7 - rest))}px) scale(${(right - left)/W},1)`;   // never down among the buttons
+}
+const LAP = 16000, RUNUP = 1400, PACE = 360/LAP, LEAD = PACE*RUNUP/2;     // one calm turn in 16 seconds
+function startSpin(){
+  stopSpin(); cancelAnimationFrame(raf); raf = 0; vx = vy = 0; drag = null; spin = true;
+  const from = ry, tilt = rx, shade = box.querySelector(".shade");
+  const run = (angle, n, timing) => {
+    const keys = Array.from({length:n+1}, (_,i) => { const a = angle(i/n); return {...pose(1, tilt, a), floor:ground(tilt, a)}; });
+    const go = (el, frames) => el.animate(frames, {easing:"linear", ...timing});
+    return [go(solid, keys.map(k => ({transform:k.transform}))), ...faces.map(([,,u],i) => go(u, keys.map(k => ({opacity:k.light[i]})))), go(shade, keys.map(k => ({transform:k.floor})))];
+  };
+  const up = run(t => from + LEAD*t*t, 36, {duration:RUNUP, fill:"both"});                      // gathers speed
+  const lap = run(t => from + LEAD + 360*t, 144, {duration:LAP, delay:RUNUP, iterations:Infinity});  // then turns evenly
+  whirl = {from, tilt, anims:[...up, ...lap], clock:lap[0]};
+}
+function stopSpin(){                      // hand the exact angle back, with a little momentum left in it
+  spin = false; if (!whirl) return;
+  const t = +whirl.clock.currentTime || 0, fast = Math.min(1, t/RUNUP);
+  ry = whirl.from + (t < RUNUP ? LEAD*fast*fast : LEAD + PACE*(t - RUNUP)); rx = tx = whirl.tilt;
+  vy = PACE*16.7*fast; vx = 0; ty = ry + vy*9;
+  const old = whirl.anims; whirl = null; paint(); old.forEach(a => a.cancel()); last = performance.now(); wake();
+}
+function halt(){                          // stop a flight wherever it is
+  stopSpin(); if (!tween) return;
+  const t = Math.min(1, (tween.anims[0].currentTime || 0)/tween.dur), e = ease(t), mix = k => tween.from[k] + (tween.to[k] - tween.from[k])*e;
+  p = mix(0); rx = mix(1); ry = mix(2); paint(); tween.anims.forEach(n => n.cancel()); tween = null;
+}
+function frame(now){
+  const dt = Math.min(2.5, (now - last)/16.7 || 1); last = now; raf = 0;
+  if (tween || whirl) return;
+  if (still.matches) { rx = tx; ry = ty; vx = vy = 0; }
+  else for (let s = 0; s < dt; s += .5) { const h = Math.min(.5, dt-s); vx += ((tx-rx)*.02 - vx*.22)*h; vy += ((ty-ry)*.02 - vy*.22)*h; rx += vx*h; ry += vy*h; }
+  paint();
+  if (drag || Math.abs(tx-rx) + Math.abs(ty-ry) + Math.abs(vx) + Math.abs(vy) > .05) wake();
+}
+function wake(){ if (!raf && box) raf = requestAnimationFrame(frame); }
+function move(to){
+  halt(); cancelAnimationFrame(raf); raf = 0; base = stage.getBoundingClientRect();
+  const from = [p,rx,ry], dur = still.matches ? 1 : 880, N = 60;
+  const keys = Array.from({length:N+1}, (_,i) => { const e = ease(i/N); return pose(...from.map((v,k) => v + (to[k]-v)*e)); });
+  const run = (el, frames) => el.animate(frames, {duration:dur, easing:"linear", fill:"both"}), rest = solid.querySelector(".rest");
+  const anims = [run(solid, keys.map(k => ({transform:k.transform}))), ...faces.map(([,,u],i) => run(u, keys.map(k => ({opacity:k.light[i]}))))];
+  if (rest) anims.push(run(rest, keys.map(k => ({opacity:k.rest}))));
+  const mine = tween = {from, to, dur, anims};
+  anims.forEach(n => n.pause());          // let the new layers be drawn once, then start them together
+  requestAnimationFrame(() => requestAnimationFrame(() => { still0?.remove(); still0 = null; if (mine === tween) { anims.forEach(n => n.play()); window.takeoff?.(); } }));
+  anims[0].onfinish = () => { if (tween !== mine) return; [p,rx,ry] = to; paint(); anims.forEach(n => n.cancel()); tween = null; tx = rx; ty = ry; vx = vy = 0;
+    if (leaving) return land(); box.classList.add("settled"); const here = box; setTimeout(() => here.classList.add("ready"), 800); last = performance.now(); wake(); };
+}
+function remove(){ whirl?.anims.forEach(a => a.cancel()); whirl = null; spin = false; still0?.remove(); still0 = null; tween?.anims.forEach(n => n.cancel()); cancelAnimationFrame(raf); raf = 0; box?.remove(); box = tween = null; leaving = false; }
+function land(){ const old = box; document.body.classList.remove("viewing"); old.classList.add("off"); setTimeout(() => box === old && leaving && remove(), 480); }
+function show(){
+  if (box && !leaving) return;
+  if (box && box.classList.contains("off")) remove();
+  const fresh = !box; leaving = false;
+  if (fresh) {
+    book = closed.querySelector(".book3"); box = make(); closed.append(box);
+    solid = box.querySelector(".solid"); stage = box.querySelector(".stage"); shown = "";
+    spin = false; drag = null; p = rx = ry = tx = ty = vx = vy = 0;          // every visit starts still
+    const ratio = window.shot ? shot.h/shot.w : stage.offsetHeight/stage.offsetWidth, wide = Math.min(stage.offsetWidth, stage.offsetHeight/ratio);
+    box.style.setProperty("--vw", wide + "px"); box.style.setProperty("--vh", wide*ratio + "px");
+    shape(); title();
+    const at = box.getBoundingClientRect(); Object.assign(box.style, {position:"fixed", inset:"auto", left:at.left+"px", top:at.top+"px", width:at.width+"px", height:at.height+"px"});
+    box.onclick = e => { const b = e.target.closest("button"); if (!b || tween) return;
+      if (b.dataset.go) go(b.dataset.go); else if (b.dataset.view === "⟳ Spin") { if (spin) stopSpin(); else startSpin(); press(); } else view(b.dataset.view); };
+    stage.onpointerdown = e => { e.preventDefault(); getSelection()?.removeAllRanges(); if (tween) return; stopSpin(); drag = {x:e.clientX, y:e.clientY}; press(); stage.setPointerCapture(e.pointerId); wake(); };
+    stage.onpointermove = e => { if (!drag) return; e.preventDefault(); const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = {x:e.clientX, y:e.clientY, dx, at:e.timeStamp};
+      ty += dx*.55; tx = clamp(tx - dy*.4); };
+    stage.onpointerup = stage.onpointercancel = e => { if (drag && e.timeStamp - drag.at < 80) ty += Math.max(-90, Math.min(90, drag.dx*3)); drag = null; wake(); };
+  }
+  document.body.classList.add("viewing"); paint(); box.classList.add("on"); press("Angle");
+  if (fresh && window.shot?.rect && !still.matches) {
+    const g = box.querySelector(".front .copy").cloneNode(true), r = shot.rect;
+    g.style.cssText += `;position:fixed;left:${r.left}px;top:${r.top}px;transform:scale(${r.width/shot.w});z-index:6`;
+    closed.append(g); still0 = g;
+  }
+  move([1, ...VIEWS.Angle]);
+}
+function hide(){ if (!box || leaving) return; halt(); spin = false; drag = null; leaving = true; box.classList.remove("on", "settled", "ready"); move([0, 0, 360*Math.round(ry/360)]); }
+const sync = () => document.body.classList.contains("studio") && look.open ? show() : hide();
+new MutationObserver(sync).observe(document.body, {attributes:true, attributeFilter:["class"]});
+new MutationObserver(() => { if (box) { const turning = spin; stopSpin(); shape(); title(); paint(); if (turning) { startSpin(); press(); } } }).observe(closed, {attributes:true, attributeFilter:["data-binding"]});
+let seen = [innerWidth, innerHeight], redo;
+addEventListener("resize", () => { clearTimeout(redo); redo = setTimeout(() => {
+  if (innerWidth === seen[0] && Math.abs(innerHeight - seen[1]) < 120) return;
+  seen = [innerWidth, innerHeight];
+  if (!box || leaving || !document.body.classList.contains("studio")) return;
+  closed.style.transition = "none"; document.body.classList.remove("studio"); window.snapFront(); document.body.classList.add("studio"); closed.offsetWidth; closed.style.transition = "";
+  remove(); show(); }, 220); });
+for (const e of closed.querySelectorAll(".scene .face h2, .scene .author")) new MutationObserver(() => box && title()).observe(e, {childList:true});
+addEventListener("keydown", e => { const d = {ArrowLeft:"left", ArrowRight:"right", ArrowUp:"up", ArrowDown:"down"}[e.key];
+  if (!d || !box || leaving || /SELECT|INPUT/.test(e.target.tagName)) return; go(d); e.preventDefault(); e.stopPropagation(); }, true);
 })();
 </script>
 </body>
