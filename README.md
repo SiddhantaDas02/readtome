@@ -2,19 +2,21 @@
 
 **Your books, read aloud, inside a book that feels real.**
 
-Read To Me turns PDFs, EPUBs, Word files, pasted text, and links into a calm reading and listening experience. Press play, follow each highlighted sentence, and let the pages turn themselves.
+Read To Me turns PDFs, EPUBs, Word files, pasted text and links into a calm reading and listening experience. Press play, follow each highlighted sentence, and let the pages turn themselves.
+
+**Try it:** https://siddhantadas02.github.io/readtome/
 
 ## ✨ Features
 
 **Listening**
 - Sentence-by-sentence reading with live highlighting
 - Your device’s own voice: Google US English on computers and Samantha on iPhone, with a fallback where unavailable
-- Speed control and a sleep timer
+- Speed and volume controls, and a sleep timer
 
 **The book**
-- A closed hardback with a choice of materials, colours, engravings and metals
-- Seven paper styles, from crisp white to parchment and manuscript, plus frosted glass pages
-- One or two pages with natural page turns
+- A Cover Studio for your hardback, with a choice of materials, colours, engravings and metals
+- A Paper Gallery with seven paper styles, from crisp white to parchment and manuscript, plus frosted glass pages
+- One or two pages with natural page turns, full screen, and classic or calligraphy fonts
 - Pictures from your files, shown in place and skipped by the voice
 
 **Your library**
@@ -31,7 +33,9 @@ Read To Me turns PDFs, EPUBs, Word files, pasted text, and links into a calm rea
 
 **Mac:** open `ReadToMe-Mac.html` in Google Chrome.
 
-**iPhone:** unzip `ReadToMe-iPhone.zip`, upload its files to a GitHub repository, and turn on GitHub Pages. Open your link in Safari, then choose **Share → Add to Home Screen**.
+**iPhone, iPad or Android:** open the link above and add it to your Home Screen (on iPhone or iPad: Safari, **Share → Add to Home Screen**).
+
+**Host your own copy:** unzip `ReadToMe-iPhone.zip`, upload its files to a GitHub repository and turn on GitHub Pages.
 
 ## 🛠️ Built with
 
@@ -44,7 +48,7 @@ Plain HTML, CSS and JavaScript, with no build step:
 
 ## 🔒 Privacy
 
-No account is needed, and your library stays in your browser. An internet connection is needed to load the file-reading libraries. Text from books in other languages may be sent to Google Translate.
+No account is needed, and your library stays in your browser. An internet connection is needed to load the file-reading libraries and fonts, and for links and translation. Links you paste are fetched through Jina Reader (r.jina.ai). Short text samples are sent to Google Translate to detect the language, and text in other languages is sent for translation.
 
 ## 👤 Author
 
