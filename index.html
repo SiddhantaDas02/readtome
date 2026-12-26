@@ -1961,6 +1961,11 @@ coverInfo();
 /* ---------- patterns on the desk behind the book: white and see-through, so they take on each colour mode ---------- */
 const WALLS = {
   "Plain": null,
+  "Fire": 1,
+  "Northern lights": 1,
+  "Nebula": 1,
+  "Koi pond": 1,
+  "Fireflies": 1,
   "Fireworks": 1,
   "Illusion": 1,
   "Snowflakes": 1,
@@ -2116,7 +2121,255 @@ const flash = (t,speed,phase,sharp = 18) => Math.pow(Math.max(0, Math.sin(t*spee
 const torus = (w,h,C,jit,more) => { const cols = Math.ceil(w/C)+1, rows = Math.ceil(h/C)+1;     // an evenly spread field that wraps round without a seam
   const items = many(cols*rows, i => ({i, x:(i%cols)*C + R(-jit,jit), y:Math.floor(i/cols)*C + R(-jit,jit), ...more(i, i%cols, Math.floor(i/cols))}));
   return {items, at:(p,dx,dy) => [mod(p.x+dx, cols*C) - C/2, mod(p.y+dy, rows*C) - C/2]}; };
+/* ---------- fire: computed pixel by pixel on the graphics chip ---------- */
+let blaze;
+function blazeGL(){
+  if (blaze !== undefined) return blaze;
+  const c = document.createElement("canvas"), gl = c.getContext("webgl", {antialias:false, preserveDrawingBuffer:true});
+  if (!gl) return blaze = null;
+  const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const p = gl.createProgram();
+  gl.attachShader(p, make(gl.VERTEX_SHADER, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"));
+  gl.attachShader(p, make(gl.FRAGMENT_SHADER, `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 R; uniform float T;
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return v;}
+vec3 heat(float t){return clamp(vec3(t*2.3,t*t*1.35-.04,t*t*t*t*.85-.03),0.,1.);}
+float flame(vec2 p,float h,float speed,float scale,float seed){
+  vec2 q=vec2(p.x*scale+seed,p.y*scale*.62-T*speed);
+  vec2 w=vec2(fbm(q+vec2(0.,T*.4)),fbm(q+vec2(5.2,-T*.7)));
+  float n=fbm(q+2.2*(w-.5)+vec2((w.x-.5)*p.y*2.,0.));
+  float f=(n-.5)*3.6+.95-p.y/h;
+  return smoothstep(0.,1.35,f)*(.35+1.05*n);
+}
+void main(){
+  vec2 uv=gl_FragCoord.xy/R; float asp=R.x/R.y; vec2 p=vec2(uv.x*asp,uv.y);
+  float side=smoothstep(.08,.5,abs(uv.x-.5));
+  float surge=noise(vec2(uv.x*asp*2.3,T*.9));
+  float h=.3+.42*side+.3*surge;
+  float flick=.72+.42*noise(vec2(T*7.,1.))+.18*noise(vec2(T*17.,4.));
+  /* soot-darkened stone, lit by the blaze */
+  vec2 b=p*vec2(5.,9.); b.x+=.5*mod(floor(b.y),2.);
+  vec2 e=abs(fract(b)-.5);
+  float mortar=smoothstep(.43,.49,max(e.x,e.y)+.05*noise(p*40.));
+  float stone=.45+.55*fbm(p*14.)+.3*hash(floor(b))-.2;
+  float light=flick*(exp(-uv.y*2.1)*.95+.08)*(.65+.55*side);
+  vec3 col=vec3(.30,.13,.06)*stone*light*(1.-.75*mortar);
+  /* three sheets of flame, far to near */
+  float a=flame(p,h*1.3,1.5,2.4,11.); col+=heat(a*.48)*.7;
+  float m=flame(p,h,2.3,3.6,3.); col=mix(col,heat(m*.66),smoothstep(.02,.45,m));
+  float n=flame(p,h*.55,3.2,5.5,27.); col+=heat(n*.62)*.55;
+  /* charred logs with glowing cracks */
+  for(int i=0;i<6;i++){
+    float k=float(i); vec2 c=vec2(asp*(k+.5)/6.+.07*sin(k*9.),.035+.025*hash(vec2(k,2.)));
+    float an=.32*sin(k*4.7); vec2 d=mat2(cos(an),-sin(an),sin(an),cos(an))*(p-c);
+    float len=asp*.085, rad=.032+.012*hash(vec2(k,7.));
+    float s=length(vec2(max(abs(d.x)-len,0.),d.y))-rad+.008*noise(d*60.+k);
+    float crack=pow(1.-abs(noise(d*vec2(34.,95.)+k*13.)*2.-1.),13.)*smoothstep(.35,.75,fbm(d*14.+k));
+    vec3 log=vec3(.045,.022,.014)*(.5+fbm(d*vec2(20.,160.)))+heat(.7)*crack*(.5+.8*noise(vec2(T*2.5+k,d.x*9.)));
+    log+=vec3(.5,.17,.03)*smoothstep(-.015,0.,s)*flick*.6;
+    col=mix(col,log,smoothstep(.004,-.002,s)*.93);
+  }
+  float low=flame(p,.13,2.6,8.,41.); col+=heat(low*.55)*.4;
+  float smoke=fbm(vec2(p.x*2.2,p.y*2.-T*.55)+fbm(p*3.+T*.1));
+  col=mix(col,vec3(.035,.028,.026),smoothstep(.45,1.,uv.y)*smoothstep(.38,.75,smoke)*.75);
+  col+=vec3(.16,.052,.008)*flick*exp(-uv.y*1.5);
+  col*=1.-.35*pow(length((uv-vec2(.5,.35))*vec2(.9,1.)),3.);
+  col+=(hash(gl_FragCoord.xy)-.5)/255.;
+  gl_FragColor=vec4(col,1.);
+}`));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return blaze = null;
+  gl.useProgram(p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const R = gl.getUniformLocation(p, "R"), T = gl.getUniformLocation(p, "T");
+  c.addEventListener("webglcontextlost", () => { blaze = undefined; });
+  return blaze = {c, render(w, h, t){ if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    gl.viewport(0, 0, w, h); gl.uniform2f(R, w, h); gl.uniform1f(T, t % 600); gl.drawArrays(gl.TRIANGLES, 0, 3); }};
+}
+/* ---------- painted on the graphics chip: northern lights, nebula, forest and pond ---------- */
+const GLSL = `precision highp float;uniform vec2 R;uniform float T;
+float H(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+vec2 H2(vec2 p){return vec2(H(p),H(p+19.19));}
+float N(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(H(i),H(i+vec2(1,0)),f.x),mix(H(i+vec2(0,1)),H(i+1.),f.x),f.y);}
+float F(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*N(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return v;}
+vec3 stars(vec2 p,float n,float d){vec2 q=p*n,i=floor(q);float h=H(i);vec2 o=fract(q)-.2-.6*H2(i);float s=step(1.-d,h)*smoothstep(.13,0.,length(o))*(.6+.4*sin(T*(1.+3.*H(i+7.))+h*40.));return s*mix(vec3(.7,.8,1.),vec3(1.,.9,.75),H(i+3.))*1.3;}
+`;
+const painted = body => { let at;          // one small WebGL canvas per scene, made when first chosen
+  return (g, w, h, t) => {
+    if (at === undefined) { at = null;
+      const c = document.createElement("canvas"), gl = c.getContext("webgl", {antialias:false, preserveDrawingBuffer:true});
+      if (gl) { const p = gl.createProgram();
+        for (const [type, src] of [[gl.VERTEX_SHADER, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"], [gl.FRAGMENT_SHADER, GLSL + body]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); }
+        gl.linkProgram(p);
+        if (gl.getProgramParameter(p, gl.LINK_STATUS)) { gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); at = {c, gl, R:gl.getUniformLocation(p, "R"), T:gl.getUniformLocation(p, "T")}; }
+        c.addEventListener("webglcontextlost", () => { at = undefined; }); } }
+    if (!at) { g.fillStyle = "#08131f"; g.fillRect(0,0,w,h); return; }
+    const k = Math.min(1, (w < 700 ? 600 : 1200) / w), W = Math.round(w*k), Q = Math.round(h*k), {c, gl} = at;
+    if (c.width !== W || c.height !== Q) { c.width = W; c.height = Q; }
+    gl.viewport(0,0,W,Q); gl.uniform2f(at.R, W, Q); gl.uniform1f(at.T, t % 900); gl.drawArrays(gl.TRIANGLES, 0, 3); g.drawImage(c, 0, 0, w, h);
+  };
+};
+const auroraSky = painted(`
+float ridge(float x){return .26+.13*F(vec2(x*2.1,3.))+.04*F(vec2(x*9.,1.));}
+float pines(float x){float m=0.;for(int k=0;k<2;k++){float n=38.+float(k)*23.,q=x*n+float(k)*.4,i=floor(q),f=abs(fract(q)-.5)*2.;m=max(m,(.025+.06*H(vec2(i,k)))*(1.-f)*(1.+.25*N(vec2(f*9.,i))));}return .215+.02*N(vec2(x*5.,2.))+m;}
+vec3 lights(vec2 p){vec3 c=vec3(0);for(int k=0;k<3;k++){float f=float(k);
+  float x=p.x+.25*F(vec2(p.x*1.3+f*5.,T*.04))-.1;
+  float base=.5+.1*f+.16*(F(vec2(x*1.7+f*9.,T*.05+f))-.5)*2.;
+  float d=p.y-base;float curtain=smoothstep(-.025,.015,d)*exp(-max(d,0.)*(6.5-f));
+  float rays=.35+.65*pow(N(vec2(x*38.+f*3.,T*.5)),2.)+.3*N(vec2(x*110.,T*.9));
+  float body=smoothstep(.3,.75,F(vec2(x*2.2-T*.03,f*4.+T*.02)));
+  vec3 hue=mix(vec3(.1,1.,.5),vec3(.55,.2,.9),smoothstep(.02,.28,d));
+  c+=hue*curtain*rays*body*(1.25-f*.25);}return c;}
+vec3 heaven(vec2 p){vec3 c=mix(vec3(.02,.09,.13),vec3(.004,.01,.04),smoothstep(.2,1.,p.y));return c+stars(p,70.,.09)+stars(p,160.,.05)*.6+lights(p);}
+void main(){vec2 uv=gl_FragCoord.xy/R;float a=R.x/R.y;vec2 p=vec2(uv.x*a,uv.y);
+  float water=.2;vec2 q=p;bool lake=p.y<water;
+  if(lake){q.y=2.*water-p.y;q.x+=(N(vec2(p.x*9.,p.y*140.-T*1.2))-.5)*.02*(1.+(water-p.y)*6.);}
+  vec3 c=heaven(q);
+  float m=ridge(q.x);if(q.y<m){float snow=smoothstep(m-.07,m,q.y)*smoothstep(.45,.75,F(q*vec2(30.,14.)));c=vec3(.012,.035,.055)+snow*vec3(.08,.16,.19);}
+  if(q.y<pines(q.x))c=vec3(.003,.012,.016);
+  if(lake){c=c*.55+vec3(0,.012,.02);c+=vec3(.03,.09,.09)*smoothstep(.72,1.,N(vec2(p.x*30.,p.y*420.-T*2.)));}
+  gl_FragColor=vec4(c,1);}`);
+const nebulaSky = painted(`
+void main(){vec2 p=(gl_FragCoord.xy-.5*R)/R.y;float t=T*.012;
+  vec2 q=vec2(F(p*1.6+vec2(t,0)),F(p*1.6+vec2(4.2,-t)));
+  vec2 r=vec2(F(p*2.2+2.4*q+vec2(1.7,t)),F(p*2.2+2.4*q+vec2(8.3,2.8)));
+  float f=F(p*1.8+2.2*r);
+  vec3 c=vec3(.006,.005,.02);
+  c+=vec3(.55,.08,.32)*smoothstep(.34,.85,f)*q.x*1.5;
+  c+=vec3(.06,.26,.62)*smoothstep(.3,.8,r.x)*f*1.2;
+  c+=vec3(.05,.6,.62)*pow(smoothstep(.45,.9,r.y),2.)*f;
+  c+=vec3(1.,.62,.3)*pow(smoothstep(.52,.86,f*r.y*1.75),3.);
+  float dust=smoothstep(.46,.7,F(p*3.5+3.*q+vec2(9.,t)));c*=1.-.8*dust;
+  c+=stars(p+vec2(t*.25,0),34.,.07)+stars(p+vec2(t*.5,0),80.,.09)*.8+stars(p+vec2(t*.1,0),190.,.12)*.45*(1.+f);
+  for(int i=0;i<5;i++){float k=float(i);vec2 s=(H2(vec2(k,3.))-.5)*vec2(R.x/R.y*.95,.9),d=p-s;
+    float pulse=.75+.25*sin(T*(.7+k*.2)+k*2.),l=length(d);
+    c+=mix(vec3(.6,.75,1.),vec3(1.,.8,.6),H(vec2(k,9.)))*pulse*(.0022/(l+.002)*smoothstep(.12,0.,l)+.5*exp(-abs(d.x)*900.-abs(d.y)*28.)+.5*exp(-abs(d.y)*900.-abs(d.x)*28.));}
+  c=c/(1.+c*.35);c+=(H(gl_FragCoord.xy)-.5)/255.;gl_FragColor=vec4(pow(c,vec3(.82))*1.22,1);}`);
+const forestAir = painted(`
+void main(){vec2 uv=gl_FragCoord.xy/R;float a=R.x/R.y;vec2 p=vec2(uv.x*a,uv.y);
+  vec3 fog=mix(vec3(.035,.09,.085),vec3(.10,.22,.23),smoothstep(.15,.75,uv.y));
+  vec3 c=mix(fog,vec3(.015,.045,.085),smoothstep(.7,1.,uv.y));
+  vec2 m=p-vec2(a*.8,.88);c+=vec3(.55,.7,.75)*exp(-length(m)*5.)*.45;
+  float shaft=N(vec2((p.x+p.y*.45)*7.,T*.07))*N(vec2((p.x+p.y*.45)*19.,T*.11));
+  c+=vec3(.12,.22,.22)*shaft*smoothstep(.1,.9,uv.y);
+  float leaves=F(p*9.+vec2(sin(T*.3)*.08,0));c=mix(c,vec3(.008,.025,.022),smoothstep(.45,.62,leaves+(uv.y-.82)*1.3));
+  for(int k=0;k<4;k++){float f=float(k),n=13.-f*2.6,x=p.x*n+f*7.3,i=floor(x),h=H(vec2(i,f));
+    float centre=.25+.5*H(vec2(i,f+5.)),wid=(.04+.09*h)*(.6+f*.22);
+    float bend=(N(vec2(i,p.y*2.+f))-.5)*.18;
+    float d=abs(fract(x)-centre-bend)-wid*(1.+.9*exp(-(p.y-.04*f)*14.));
+    float bark=F(vec2(fract(x)*26.+i,p.y*9.));
+    vec3 trunk=mix(fog*.62,vec3(.006,.012,.01),f/3.)+vec3(.03,.05,.045)*smoothstep(.45,.8,bark)*(f/3.);
+    trunk+=vec3(.08,.15,.15)*smoothstep(-.03,0.,d)*step(centre,fract(x)-bend)*(1.-f*.2);
+    if(h>.22)c=mix(c,trunk,smoothstep(.012,-.012,d));
+    float ground=.2-f*.055+.05*F(vec2(p.x*3.+f*4.,f));
+    c=mix(c,mix(fog*.5,vec3(.004,.014,.01),f/3.),smoothstep(.008,-.008,p.y-ground));
+    c=mix(c,fog,.16*(1.-f/3.)*smoothstep(.35,.8,F(vec2(p.x*2.-T*.02*(f+1.),p.y*5.))) *smoothstep(.55,.05,p.y));}
+  c*=1.-.35*pow(length(uv-.5),2.);c+=(H(gl_FragCoord.xy)-.5)/255.;gl_FragColor=vec4(c,1);}`);
+const pondWater = painted(`
+float cells(vec2 p,out float id){vec2 i=floor(p),f=fract(p);float a=8.,b=8.;id=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(x,y),q=o+H2(i+o)-f;float d=dot(q,q);if(d<a){b=a;a=d;id=H(i+o+3.);}else if(d<b)b=d;}return sqrt(b)-sqrt(a);}
+float web(vec2 p){float t=T*.35,v=0.;p+=vec2(F(p*.9+t*.3),F(p*.9-t*.25))*1.1;v=abs(N(p*1.7+t)-N(p*1.7-t+4.));return pow(1.-clamp(v*2.6,0.,1.),7.);}
+void main(){vec2 uv=gl_FragCoord.xy/R;vec2 p=gl_FragCoord.xy/max(R.y,R.x*.6);
+  vec2 w=p+.006*vec2(sin(p.y*26.+T*1.3),cos(p.x*23.+T*1.1));
+  float id,e=cells(w*13.,id);
+  vec3 stone=mix(vec3(.05,.10,.09),vec3(.17,.17,.12),id)*(.65+.7*F(w*70.));
+  stone*=smoothstep(.0,.28,e)*.75+.25;stone*=.8+.4*smoothstep(.1,.6,e);
+  vec3 c=mix(stone,vec3(.012,.095,.095),.45+.3*F(p*2.2));
+  c+=vec3(.20,.42,.33)*web(w*4.)*(.35+.4*F(p*3.+T*.05));
+  c+=vec3(.25,.38,.4)*pow(max(0.,1.-length(uv-vec2(.82,.85))*1.6),2.)*(.5+.5*F(p*5.+vec2(T*.12,0)));
+  c*=1.-.65*pow(length(uv-.5),2.);gl_FragColor=vec4(c,1);}`);
 const SCENES = {
+  "Northern lights": (g,w,h) => t => auroraSky(g,w,h,t),
+  "Nebula": (g,w,h) => { const shoot = {at:6}; return t => { nebulaSky(g,w,h,t);
+    let a = t - shoot.at; if (a > 1.1 || a < -20) { Object.assign(shoot, {at:t + 7 + Math.random()*9, x:Math.random()*w*.8, y:Math.random()*h*.5}); a = -1; }
+    if (a > 0) { const x = shoot.x + a*w*.3, y = shoot.y + a*h*.16, s = g.createLinearGradient(x,y,x-90,y-48); s.addColorStop(0,`rgba(255,255,255,${Math.sin(a*2.85)})`); s.addColorStop(1,"rgba(160,200,255,0)"); g.strokeStyle = s; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x,y); g.lineTo(x-90,y-48); g.stroke(); } }; },
+  "Fireflies": (g,w,h) => {
+    const rnd = (a,b) => a + Math.random()*(b-a), dot = document.createElement("canvas"); dot.width = dot.height = 64;
+    const q = dot.getContext("2d"), s = q.createRadialGradient(32,32,0,32,32,32); [[0,"#fffff2"],[.08,"#f4ff9a"],[.25,"#b9e83a66"],[1,"#7ac02000"]].forEach(c => s.addColorStop(...c)); q.fillStyle = s; q.fillRect(0,0,64,64);
+    const flies = Array.from({length:Math.round(Math.min(110, w*h/9000))}, () => ({x:rnd(0,w), y:rnd(h*.35,h), vx:0, vy:0, p:rnd(0,7), z:Math.random()**2}));
+    const grass = Array.from({length:Math.round(w/3)}, () => [rnd(0,w), rnd(14,70), rnd(-18,18), rnd(0,7)]);
+    let seen = performance.now(), goal, until = 0;
+    return (t,dt) => { forestAir(g,w,h,t);
+      for (const p of taps) if (p.pop && p.at > seen) { seen = p.at; goal = {x:p.x*w, y:p.y*h}; until = t + 4.5; }
+      g.globalCompositeOperation = "lighter";
+      for (const f of flies) { f.vx += Math.sin(t*1.3 + f.p*7)*22*dt; f.vy += Math.cos(t*1.1 + f.p*5)*20*dt;
+        if (t < until) { f.vx += (goal.x - f.x)*.3*dt; f.vy += (goal.y - f.y)*.3*dt; }
+        f.vx *= .985; f.vy *= .985; f.x = (f.x + f.vx*dt + w) % w; f.y += f.vy*dt; if (f.y < h*.2 || f.y > h) { f.vy *= -1; f.y = Math.max(h*.2, Math.min(h, f.y)); }
+        const lit = .08 + .92*Math.max(0, Math.sin(t*1.5 + f.p*3))**2, r = 7 + f.z*30; g.globalAlpha = lit*(f.z > .7 ? .55 : 1); g.drawImage(dot, f.x-r, f.y-r, r*2, r*2); }
+      g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.strokeStyle = "#020705"; g.lineCap = "round"; g.lineWidth = 2.2; g.beginPath();
+      for (const [x,len,lean,p] of grass) { g.moveTo(x,h+4); g.quadraticCurveTo(x, h-len*.6, x + lean + Math.sin(t*.9 + p)*4, h-len); } g.stroke(); };
+  },
+  "Koi pond": (g,w,h) => {
+    const rnd = (a,b) => a + Math.random()*(b-a), make = (W,H) => Object.assign(document.createElement("canvas"), {width:W, height:H});
+    const ell = (q,x,y,a,b,c,r=0) => { q.fillStyle = c; q.beginPath(); q.ellipse(x,y,a,b,r,0,Math.PI*2); q.fill(); };
+    const body = q => { q.beginPath(); q.moveTo(232,60); q.bezierCurveTo(230,34,196,28,160,30); q.bezierCurveTo(110,32,70,50,44,57); q.lineTo(44,63); q.bezierCurveTo(70,70,110,88,160,90); q.bezierCurveTo(196,92,230,86,232,60); q.closePath(); };
+    const fin = (q,pts,col) => { q.fillStyle = col; q.beginPath(); q.moveTo(...pts[0]); q.quadraticCurveTo(...pts[1], ...pts[2]); q.quadraticCurveTo(...pts[3], ...pts[0]); q.fill();
+      q.strokeStyle = "#ffffff33"; q.lineWidth = .7; for (let k = 1; k < 8; k++) { q.beginPath(); q.moveTo(...pts[0]); q.lineTo(pts[1][0] + (pts[2][0]-pts[1][0])*k/8, pts[1][1] + (pts[2][1]-pts[1][1])*k/8); q.stroke(); } };
+    const koi = [["#f4efe4",["#d8441c"]], ["#ee7a1d",["#f6ecd9"]], ["#f1ece2",["#c92d17","#17181a"]], ["#e9b52c",["#f7d56a"]], ["#1d2126",["#e4571e","#eee8dc"]]].map(([base,marks]) => {
+      const c = make(240,120), q = c.getContext("2d"), web = base + "99";
+      fin(q, [[52,60],[18,26],[2,30],[24,60]], web); fin(q, [[52,60],[18,94],[2,90],[24,60]], web);
+      fin(q, [[172,36],[150,2],[124,12],[156,24]], web); fin(q, [[172,84],[150,118],[124,108],[156,96]], web);
+      q.save(); body(q); q.fillStyle = base; q.fill(); q.clip();
+      for (const m of marks) for (let i = 0; i < 4; i++) { const x = rnd(70,215), y = rnd(38,82), r = rnd(9,22); for (let k = 0; k < 9; k++) ell(q, x + rnd(-r,r), y + rnd(-r,r)*.6, r*rnd(.35,.7), r*rnd(.3,.55), m, rnd(0,3)); }
+      q.strokeStyle = "#00000024"; q.lineWidth = .8; for (let x = 60; x < 190; x += 7) for (let y = 34 + (x % 14 ? 0 : 4); y < 90; y += 8) { q.beginPath(); q.arc(x,y,5,-1.2,1.2); q.stroke(); }
+      const round = q.createLinearGradient(0,28,0,92); [[0,"#000a"],[.28,"#0001"],[.45,"#ffffff66"],[.6,"#0000"],[1,"#000b"]].forEach(s => round.addColorStop(...s)); q.fillStyle = round; q.fillRect(0,0,240,120); q.restore();
+      q.strokeStyle = "#00000055"; q.lineWidth = 2; q.beginPath(); q.moveTo(80,60); q.quadraticCurveTo(130,57,176,60); q.stroke();
+      for (const y of [43,77]) { ell(q,211,y,4.5,4,"#0b0b0b"); ell(q,212,y-1,1.3,1.3,"#fff"); }
+      q.strokeStyle = base; q.lineWidth = 1.6; for (const d of [-1,1]) { q.beginPath(); q.moveTo(229,60+d*9); q.quadraticCurveTo(238,60+d*16,234,60+d*24); q.stroke(); }
+      const sh = make(240,120), z = sh.getContext("2d"); z.filter = "blur(5px)"; z.drawImage(c,0,0); z.filter = "none"; z.globalCompositeOperation = "source-in"; z.fillStyle = "#000"; z.fillRect(0,0,240,120);
+      return [c, sh]; });
+    const pad = (flower) => { const c = make(160,160), q = c.getContext("2d"), s = q.createRadialGradient(70,64,4,80,80,74);
+      s.addColorStop(0,"#6f9e3c"); s.addColorStop(.7,"#2f6a2c"); s.addColorStop(1,"#1b4320"); q.fillStyle = s; q.beginPath(); q.moveTo(80,80); q.arc(80,80,74,.28,Math.PI*2); q.fill();
+      q.strokeStyle = "#b8d8803a"; for (let a = .45; a < 6.2; a += .42) { q.lineWidth = 1.4; q.beginPath(); q.moveTo(80,80); q.quadraticCurveTo(80+Math.cos(a+.15)*40, 80+Math.sin(a+.15)*40, 80+Math.cos(a)*70, 80+Math.sin(a)*70); q.stroke(); }
+      if (flower) for (const [n,len,wid,tip] of [[11,46,12,"#ee7fa8"],[9,35,11,"#f7b4cc"],[7,23,8,"#fde3ec"]]) for (let k = 0; k < n; k++) { const a = k*Math.PI*2/n + len; q.save(); q.translate(80,80); q.rotate(a);
+        const v = q.createLinearGradient(0,0,len,0); v.addColorStop(0,"#fff6f8"); v.addColorStop(1,tip); q.fillStyle = v; q.shadowColor = "#0006"; q.shadowBlur = 5; q.beginPath(); q.moveTo(0,0); q.quadraticCurveTo(len*.6,-wid,len,0); q.quadraticCurveTo(len*.6,wid,0,0); q.fill(); q.restore(); }
+      if (flower) for (let k = 0; k < 26; k++) ell(q, 80+rnd(-9,9), 80+rnd(-9,9), 1.8, 1.8, "#f2c230");
+      return c; };
+    const size = Math.max(.6, Math.min(1.1, w/1100));
+    const fish = Array.from({length:Math.round(Math.max(6, Math.min(12, w/130)))}, (_,i) => ({art:koi[i%5], x:rnd(0,w), y:rnd(0,h), a:rnd(0,7), s:rnd(.65,1.05)*size, p:rnd(0,7), turn:0}));
+    const leaves = [pad(false), pad(true)], pads = Array.from({length:Math.round(Math.max(5, w/130))}, (_,i) => ({art:leaves[i%3 ? 0 : 1], x:(i%2 ? rnd(0,.17) : rnd(.83,1))*w, y:rnd(0,h), r:rnd(34,72)*size, p:rnd(0,7)}));
+    let rings = [], drop = 0, seen = performance.now();
+    return (t,dt) => { pondWater(g,w,h,t);
+      for (const p of taps) if (p.pop && p.at > seen) { seen = p.at; rings.push({x:p.x*w, y:p.y*h, at:t, k:1}); }
+      if (t > drop) { rings.push({x:rnd(0,w), y:rnd(0,h), at:t, k:.5}); drop = t + rnd(1.2,3.5); }
+      for (const f of fish) { f.a += Math.sin(t*.35 + f.p)*.45*dt; const v = 30*f.s; f.x += Math.cos(f.a)*v*dt; f.y += Math.sin(f.a)*v*dt;
+        const m = 140; f.x = (f.x + m + w + 2*m) % (w + 2*m) - m; f.y = (f.y + m + h + 2*m) % (h + 2*m) - m;
+        for (const [layer, off, alpha] of [[1,26,.35],[0,0,1]]) { g.save(); g.translate(f.x + off*f.s, f.y + off*f.s); g.rotate(f.a); g.scale(f.s,f.s); g.globalAlpha = alpha;
+          for (let x = 0; x < 240; x += 8) { const tail = 1 - x/240, bend = Math.sin(t*4.2 + f.p + x*.028)*tail*tail*17; g.drawImage(f.art[layer], x,0,9,120, x-140, -60 + bend, 9, 120); } g.restore(); } }
+      rings = rings.filter(r => t - r.at < 3.2);
+      for (const r of rings) { const age = t - r.at; for (let k = 0; k < 3; k++) { const rad = age*60 - k*15; if (rad <= 0) continue; const a = r.k*(1 - age/3.2);
+        g.lineWidth = 2; g.strokeStyle = `rgba(215,255,245,${a*.45})`; g.beginPath(); g.arc(r.x,r.y,rad,0,Math.PI*2); g.stroke(); g.strokeStyle = `rgba(0,25,30,${a*.4})`; g.beginPath(); g.arc(r.x,r.y+2,rad,0,Math.PI*2); g.stroke(); } }
+      for (const p of pads) { const x = p.x + Math.sin(t*.28 + p.p)*7, y = p.y + Math.cos(t*.23 + p.p)*5;
+        g.save(); g.shadowColor = "#0009"; g.shadowBlur = 14; g.shadowOffsetX = g.shadowOffsetY = 10; g.translate(x,y); g.rotate(p.p + Math.sin(t*.2 + p.p)*.08); g.drawImage(p.art, -p.r, -p.r, p.r*2, p.r*2); g.restore(); } };
+  },
+  "Fire": (g,w,h) => {
+    const phone = w < 700, k = Math.min(1, (phone ? 520 : 1100) / w), gw = Math.round(w*k), gh = Math.round(h*k);
+    const born = (e = {}, anywhere) => Object.assign(e, {x:Math.random()*w, y:anywhere ? Math.random()*h : h - Math.random()*60, vy:70 + Math.random()*190, p:Math.random()*7, r:.6 + Math.random()*1.7, life:1.5 + Math.random()*3, age:0});
+    const embers = Array.from({length:Math.min(150, Math.round(w*h/8000))}, () => born({}, true));
+    return (t,dt) => {
+      const gl = blazeGL();
+      if (gl) { gl.render(gw, gh, t); g.drawImage(gl.c, 0, 0, w, h); }
+      else { const s = g.createLinearGradient(0,0,0,h); s.addColorStop(0,"#0b0504"); s.addColorStop(.6,"#4a1204"); s.addColorStop(1,"#ff8a1e"); g.fillStyle = s; g.fillRect(0,0,w,h); }
+      g.save(); g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+      for (const e of embers) {
+        e.age += dt; if (e.age > e.life || e.y < -10) born(e);
+        const vx = Math.sin(t*2.3 + e.p + e.y*.012)*38 + Math.sin(t*5 + e.p*3)*14, fade = Math.max(0, 1 - e.age/e.life);
+        e.x += vx*dt; e.y -= e.vy*dt;
+        g.strokeStyle = `rgba(255,${Math.round(90 + 130*fade)},40,${fade*.3})`; g.lineWidth = e.r*3.5;
+        g.beginPath(); g.moveTo(e.x, e.y); g.lineTo(e.x - vx*.03, e.y + e.vy*.03); g.stroke();
+        g.strokeStyle = `rgba(255,${Math.round(150 + 100*fade)},${Math.round(150*fade)},${fade})`; g.lineWidth = e.r; g.stroke();
+      }
+      g.restore();
+    };
+  },
   "Shapes": (g,w,h) => {                   // cut-glass solids in three depths, turning slowly through the colours
     const k = fit(w,h), HUES = 12;
     const draw = (q,n,r) => { q.beginPath(); if (n === 0) q.arc(0,0,r,0,PI2); else if (n === 1) { q.arc(0,0,r,0,PI2); q.arc(0,0,r*.56,0,PI2,true); }
