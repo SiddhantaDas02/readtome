@@ -200,7 +200,7 @@ body.fading,body.fading *{transition:background-color 1.4s ease,color 1.4s ease,
 .face.front{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:30px 24px 30px 42px;box-shadow:inset 0 0 40px #0008;color:#f0d58c;text-align:center;font-family:Georgia,serif}
 .face.front::before{content:"";position:absolute;left:18px;top:0;bottom:0;width:9px;background:linear-gradient(90deg,#0007,#ffffff22,#0006)}
 .face.front::after{content:"❦";position:absolute;inset:16px 14px 16px 38px;border:3px double #d9b45a;border-radius:6px;pointer-events:none;display:flex;align-items:flex-end;justify-content:center;font-size:26px;color:#d9b45a;padding-bottom:6px}
-.face.inside{transform:rotateY(180deg);background:#f3ead3;box-shadow:inset -18px 0 24px -14px #0007,0 0 0 8px var(--b2)}
+.face.inside{transform:rotateY(180deg);background:#f3ead3;box-shadow:inset -18px 0 24px -14px #0004,0 0 0 8px var(--b2)}
 .face h2{font-size:clamp(24px,4.4vh,38px);letter-spacing:2px;text-shadow:0 1px 0 #fff3,0 -1px 1px #0008;color:#f0d58c}
 .plate{position:relative;z-index:1;width:100%;max-width:270px;background:#f6eed9;color:#3b2a18;border:0;border-radius:10px;padding:18px 14px;box-shadow:0 0 0 3px #d9b45a,0 8px 18px #0007;cursor:pointer;display:block;font:inherit;line-height:1.35}
 .plate b{display:block;font-size:17px}.plate span{display:block;font-size:13px;opacity:.75;margin-top:4px}
@@ -277,6 +277,9 @@ body:has(>#closed:not([hidden]):not(.landed))>:is(header,footer,#body){visibilit
 .face.inside{background:var(--bg)}
 .plate{background:var(--bg);color:var(--ink)}
 #covmsg{color:var(--dim)}
+.ghost .shade{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.ghost .shade.left{box-shadow:inset -18px 0 24px -14px #0004,0 6px 24px #0004}
+.ghost .shade.right{background:linear-gradient(90deg,#0002 0,#0002 4px,#0000001a 8px,#00000012 15px,#00000009 23px,#0000 32px);box-shadow:0 6px 24px #0004}
 .ghost{position:fixed;z-index:31;pointer-events:none;background:var(--bg);border-radius:3px 8px 8px 3px;box-shadow:inset 14px 0 18px -16px #0007,0 6px 24px #0004}
 #text{transition:opacity .5s ease}body.loading #text{opacity:.25}
 @media(prefers-reduced-motion:reduce){.scene{animation:none}}
@@ -308,10 +311,10 @@ body.dark .leaf.turn .back i{background:linear-gradient(90deg,#0004,#ffffff1c 28
 #closed.closing .book3{transition:transform 1.25s cubic-bezier(.6,0,.25,1)}
 /* closing: the pages are solid from the first frame (nothing shows through); only the leather fades in round them */
 #closed.closing.gliding .book3{opacity:1}
-#closed.closing.gliding :is(.block,.lid,#covmarks){visibility:hidden}
+#closed.closing.gliding :is(.block,.lid,#covmarks,#bulge){visibility:hidden}
 #closed.closing .board{transition:opacity .5s ease}#closed.closing.gliding .board{opacity:0}
 #closed.closing .face.inside{transition:box-shadow .5s ease}
-#closed.dressed.closing.gliding .face.inside{box-shadow:inset -18px 0 24px -14px #0007,0 0 0 8px transparent}
+#closed.dressed.closing.gliding .face.inside{box-shadow:inset -18px 0 24px -14px #0004,0 0 0 8px transparent}
 #closed.closing.snap :is(.board,.face.inside){transition:none}
 #closed.closing #covmsg{visibility:hidden}
 #closed.closing.snap .book3,#closed.closing.snap .lid{transition:none}
@@ -418,7 +421,7 @@ body.tg.live.dark :is(#text,.leaf) p.para span[data-n].on{color:color-mix(in srg
 body.tg.live.dark[data-paper]:not(.glass) :is(#text,.leaf) p.para span[data-n].on{color:color-mix(in srgb,var(--read) 86%,#000)}
 @media(prefers-reduced-motion:reduce){body.tg.dark :is(#text,.leaf) span[data-n]{transition:none}}
 </style>
-<style>#closed.dressed .face.front{background:var(--art) center/100% 100%!important;box-shadow:inset 0 0 18px #0006,inset -3px 0 3px #fff2}#closed.dressed .board{background:var(--mat) center/cover!important}#closed.dressed .face.front::after{display:none}#closed.dressed .face.inside{box-shadow:inset -18px 0 24px -14px #0007,0 0 0 8px var(--hue)}#closed.dressed .face h2{background:var(--foil) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 1.5px 0 #000a) drop-shadow(0 -1px 0 #fff3);font-family:var(--titleface);font-weight:700;max-height:2.5em;overflow:hidden;line-height:1.2;max-width:80%;overflow-wrap:anywhere;animation:glide 8s ease-in-out infinite alternate}#closed.dressed .face.front>*{position:relative;z-index:1}</style>
+<style>#closed.dressed .face.front{background:var(--art) center/100% 100%!important;box-shadow:inset 0 0 18px #0006,inset -3px 0 3px #fff2}#closed.dressed .board{background:var(--mat) center/cover!important}#closed.dressed .face.front::after{display:none}#closed.dressed .face.inside{box-shadow:inset -18px 0 24px -14px #0004,0 0 0 8px var(--hue)}#closed.dressed .face h2{background:var(--foil) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 1.5px 0 #000a) drop-shadow(0 -1px 0 #fff3);font-family:var(--titleface);font-weight:700;max-height:2.5em;overflow:hidden;line-height:1.2;max-width:80%;overflow-wrap:anywhere;animation:glide 8s ease-in-out infinite alternate}#closed.dressed .face.front>*{position:relative;z-index:1}</style>
 </head>
 <body>
 <div id="wall" aria-hidden="true"></div>
@@ -524,7 +527,7 @@ body.tg.live.dark[data-paper]:not(.glass) :is(#text,.leaf) p.para span[data-n].o
     <div class="board"></div>
     <div id="covmarks"></div>
     <div class="block"></div>
-    <i id="bulge" aria-hidden="true"></i><i id="pageedge" aria-hidden="true"></i>
+    <i id="fold" aria-hidden="true"></i><i id="bulge" aria-hidden="true"></i><i id="pageedge" aria-hidden="true"></i>
     <div class="lid">
       <div class="face front">
         <h2>Read To Me</h2>
@@ -1781,7 +1784,8 @@ const BINDINGS = [["#8a1c22","#6d1117","#48070c"], ["#1f6b45","#145032","#08321d
 const cover3 = {
   el: $("closed"),
   pages(){                                 // where the two white pages of the opened hardback are on screen
-    const r = this.el.querySelector(".block").getBoundingClientRect();
+    const e = this.el.querySelector(".block"), b = e.getBoundingClientRect(), tuck = (parseFloat(getComputedStyle(e).left) || 0)*b.width/e.offsetWidth;
+    const r = {left:b.left - tuck, top:b.top, width:b.width + tuck, height:b.height};
     return [{left:r.left - r.width, top:r.top, width:r.width, height:r.height}, {left:r.left, top:r.top, width:r.width, height:r.height}];
   },
   sheets(){                                // where the reader's pages are
@@ -1791,25 +1795,41 @@ const cover3 = {
   async glide(from, to, lone, time = 1200){             // two blank pages travel between the book and the reader
     const ghosts = from.map((r,k) => { const g = document.createElement("div"); g.className = "ghost"; document.body.append(g);
       const end = to[k]; Object.assign(g.style, box(end), {transformOrigin:"0 0", willChange:"transform"});
+      // the shading melts from one look to the other while the page travels: opened hardback <-> reading page
+      const closing = this.el.classList.contains("closing"), sheets = [...$("text").querySelectorAll(".sheet.open")].filter(e => e.getBoundingClientRect().width);
+      const sheet = sheets.length ? (k ? sheets.at(-1) : sheets[0]) : null;
+      if (sheet) {
+        const bound = document.createElement("i"), read = document.createElement("i");
+        bound.className = "shade " + (k ? "right" : "left"); read.className = "shade";
+        read.style.boxShadow = getComputedStyle(sheet).boxShadow;
+        g.style.boxShadow = "none"; g.append(bound, read);
+        const hold = calm ? 0 : closing ? 450 : 800, t = {delay:hold, duration: calm ? 1 : time, easing:"cubic-bezier(.45,0,.55,1)", fill:"both"};
+        bound.animate([{opacity: closing ? 0 : 1}, {opacity: closing ? 1 : 0}], t);
+        read.animate([{opacity: closing ? 1 : 0}, {opacity: closing ? 0 : 1}], t);
+        const leaf = this.el.querySelector(k ? ".block" : ".face.inside"), a = getComputedStyle(leaf).borderRadius, z = getComputedStyle(sheet).borderRadius;
+        g.animate([{borderRadius: closing ? z : a}, {borderRadius: closing ? a : z}], t);
+      }
       g.animate([{transform:`translate(${r.left - end.left}px,${r.top - end.top}px) scale(${r.width / end.width},${r.height / end.height})`, opacity: lone === "from" && !k ? 0 : 1}, {transform:"none", opacity: lone === "to" && !k ? 0 : 1}],
-        {duration: calm ? 1 : time, easing:"cubic-bezier(.6,0,.2,1)", fill:"both"}); return g; });
-    await nap(time); return ghosts;
+        {duration: calm ? 1 : time, delay: calm ? 0 : this.el.classList.contains("closing") ? 450 : 800, easing:"cubic-bezier(.45,0,.25,1)", fill:"both"});
+      if (!calm) g.animate([{opacity:0}, {opacity:1}], {duration:this.el.classList.contains("closing") ? 420 : 800, easing:"ease-in-out", fill:"backwards"});
+      return g; });
+    await nap(time + (calm ? 0 : this.el.classList.contains("closing") ? 450 : 800)); return ghosts;
   },
-  async fade(ghosts, time = 650){ await Promise.all(ghosts.map(g => g.animate([{opacity:getComputedStyle(g).opacity}, {opacity:0}], {duration: calm ? 1 : time, easing:"ease-in-out", fill:"forwards"}).finished)); ghosts.forEach(g => g.remove()); },
+  async fade(ghosts, time = 1100){ await Promise.all(ghosts.map(g => g.animate([{opacity:getComputedStyle(g).opacity}, {opacity:0}], {duration: calm ? 1 : time, easing:"ease-in-out", fill:"forwards"}).finished)); ghosts.forEach(g => g.remove()); },
   async open(){
     window.paperReady?.();
     $("covmsg").textContent = "Opening your book…";
     if (this.el.hidden) return document.body.classList.add("loading");   // already reading: just dim the old page
-    this.el.classList.add("open"); await nap(1650);
+    this.el.classList.add("open"); await nap(1300);
   },
   async reveal(){
     if (this.el.hidden) return document.body.classList.remove("loading");
     const c = this.el.classList; $("covmsg").textContent = "";
     await frames2();                       // let the new book lay itself out first
     const to = this.sheets(); let ghosts = [];
-    if (to) { c.add("gliding"); ghosts = await this.glide(this.pages(), to, to[0].left === to[1].left ? "to" : ""); }
+    if (to) { const run = this.glide(this.pages(), to, to[0].left === to[1].left ? "to" : "", 950); await nap(calm ? 0 : 800); c.add("gliding"); ghosts = await run; }
     c.add("landed"); ui.enter(); ribbons();
-    if (ghosts.length) await this.fade(ghosts); else { c.add("gone"); await nap(600); }
+    if (ghosts.length) await this.fade(ghosts, 450); else { c.add("gone"); await nap(600); }
     this.el.hidden = true; c.remove("open","gliding","landed","gone");
   },
   async shut(){                            // the same story backwards
@@ -1817,9 +1837,10 @@ const cover3 = {
     this.el.querySelector(".scene").style.animation = "none";   // the entrance fade is for start-up only; here it made the pages see-through
     if (this.el.hidden) {
       const from = this.sheets();
-      c.add("snap","open","gliding"); this.el.hidden = false; this.el.offsetWidth;
+      c.add("snap","open","gliding"); if (from) c.add("landed"); this.el.hidden = false; this.el.offsetWidth;
+      if (from) setTimeout(() => c.remove("landed"), calm ? 0 : 430);   // the reader stays until the blank pages cover it
       if (from) { const ghosts = await this.glide(from, this.pages(), "", 950);
-        c.remove("snap"); c.remove("gliding"); await frames2(); await nap(600); ghosts.forEach(g => g.remove()); }
+        c.remove("snap"); c.remove("gliding"); await frames2(); await this.fade(ghosts, 800); }
       else c.remove("snap","gliding");
     }
     c.remove("open"); $("covmsg").textContent = ""; await nap(1280); c.remove("closing");
@@ -3037,7 +3058,7 @@ body.studio #closed{right:380px}body.studio #covmsg{visibility:hidden}
 @media(max-width:700px){#look.cover.wait[open]{transform:translateY(100%)}#look.cover.wait.go[open]{animation-name:slideup;transform:none}}
 body[data-paper]:not(.glass) #text .sheet.open,body[data-paper]:not(.glass) .leaf .sheet{background:var(--grain),radial-gradient(ellipse at center,transparent 58%,var(--edge)),var(--pc)!important;color:#2b2117;--ink:#2b2117;--bg:var(--pc);--dim:#6d5c45}
 body[data-paper]:not(.glass) .leaf .back{background:var(--grain),var(--pc)}
-body[data-paper]:not(.glass) :is(.ghost,#closed .block,#closed .face.inside){background:var(--grain),radial-gradient(ellipse at center,transparent 58%,var(--edge)),var(--pc)}
+body[data-paper]:not(.glass) :is(.ghost,#closed .block,#closed .face.inside,#closed #fold){background:var(--grain),radial-gradient(ellipse at center,transparent 58%,var(--edge)),var(--pc)}
 body[data-paper=manuscript]:not(.glass) .sheet p{background:repeating-linear-gradient(#0000 0 1.32em,#77492329 1.32em calc(1.32em + 1px),#0000 calc(1.32em + 1px) 1.75em)}
 body[data-paper=manuscript]:not(.glass) .sheet::before{content:"";position:absolute;inset:16px 0 30px;margin:0 -7px;padding-inline:inherit;pointer-events:none;
   --rule:linear-gradient(#77492330,#77492330) no-repeat content-box;background:var(--rule) 0 0/1px 100%,var(--rule) 3px 0/1px 100%,var(--rule) 100% 0/1px 100%}
@@ -3045,7 +3066,7 @@ body[data-paper=manuscript]:not(.glass) .sheet p:first-of-type::first-letter{flo
 #closed.dressed .face.front{background:var(--art) center/100% 100%!important;box-shadow:inset 0 0 18px #0006,inset -3px 0 3px #fff2}
 #closed.dressed .board{background:var(--mat) center/cover!important}
 #closed.dressed .face.front::after{display:none}
-#closed.dressed .face.inside{box-shadow:inset -18px 0 24px -14px #0007,0 0 0 8px var(--hue)}
+#closed.dressed .face.inside{box-shadow:inset -18px 0 24px -14px #0004,0 0 0 8px var(--hue)}
 #closed.dressed .face h2{background:var(--foil) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 1.5px 0 #000a) drop-shadow(0 -1px 0 #fff3);font-family:var(--titleface);font-weight:700;max-height:2.5em;overflow:hidden;line-height:1.2;max-width:80%;overflow-wrap:anywhere;animation:glide 8s ease-in-out infinite alternate}
 @keyframes glide{to{background-position:100% 0}}
 #closed.dressed .face.front>*{position:relative;z-index:1}
@@ -3843,10 +3864,27 @@ body.viewing #closed .scene,body.viewing #covmsg{visibility:hidden}
 #closed .board{inset:0!important;border-radius:4px 12px 12px 4px;box-shadow:0 24px 48px #0006}
 #closed .book3 .block{box-shadow:none}
 #bulge{position:absolute;pointer-events:none;top:0;bottom:0;left:calc(var(--bw)*var(--sp)*-1);width:calc(var(--bw)*var(--sp) + 2px);transform:translateZ(14px);border-radius:5px 0 0 5px;overflow:hidden;
-  background:linear-gradient(90deg,#fff3,#0001 14%,#0001),var(--mat,linear-gradient(var(--b2),var(--b2))) center/auto 100%;transition:opacity .45s ease .9s}
+  background:linear-gradient(90deg,#fff3,#0001 14%,#0001),var(--mat,linear-gradient(var(--b2),var(--b2))) center/auto 100%;transition:transform .1s linear .4s,width 0s linear .4s,opacity .2s linear .4s}
 #pageedge{position:absolute;pointer-events:none;left:100%;top:7px;bottom:7px;width:7px;transform:translateZ(14px);border-radius:0 3px 3px 0;box-shadow:2px 6px 10px #0005;
   background:repeating-linear-gradient(90deg,#f6eed6 0 1px,#c4a972 1px 2px,#ebdcb4 2px 3px);transition:opacity .45s ease .9s}
-.open :is(#bulge,#pageedge){opacity:0;transition:opacity .35s ease}
+.open #pageedge{opacity:0;transition:opacity .35s ease}
+/* the two pages are bound together: the right page reaches under the fold, so no hairline can open there */
+#closed .block{transition:left 0s linear .4s}
+#closed.open:not(.closing):not(.snap) .book3{transition:transform 1.25s cubic-bezier(.6,0,.25,1),opacity .5s ease}
+#closed.open:not(.closing):not(.snap) .lid{transition-duration:1.25s}
+#closed.snap .block,#closed.snap.open .block,#closed.snap #fold,#closed.snap #bulge{transition:none}
+#closed.closing .board{transition:opacity .25s ease}
+#closed.open .block{left:-3px;transition:left 0s linear .62s}
+/* the binding: one strip of the same paper lies across the fold, so the two pages read as glued together */
+#fold{position:absolute;pointer-events:none;top:0;bottom:0;left:-3px;width:5px;transform:translateZ(-1px);background:var(--bg);opacity:0;transition:opacity .15s linear}
+/* the right page curves into the binding with the same soft shade as the left; it lives on the page, so it is there in every frame */
+#closed .block::after{content:"";position:absolute;top:0;bottom:0;left:0;width:32px;pointer-events:none;background:linear-gradient(90deg,#0002 0,#0002 4px,#0000001a 8px,#00000012 15px,#00000009 23px,#0000)}
+#fold::after{content:"";position:absolute;inset:0;background:#0002}
+#closed.open #fold{opacity:1;transition:opacity .2s linear .5s}
+#closed.closing #fold{transform:translateZ(16px);transition:opacity .06s linear .57s,transform .2s linear}
+#closed.gliding #fold,#closed.snap:not(.open) #fold{visibility:hidden}
+#closed .face.inside{clip-path:inset(-8px 1.5px -8px -8px)}   /* leaves the fold to the page, not the leather */
+.open #bulge{width:calc(var(--bw)*var(--sp));transform:translateZ(-14px);opacity:0;transition:transform .2s ease,width 0s,opacity .2s linear .62s}
 #viewer .f.spine{overflow:visible;display:block;background:none;transform-style:preserve-3d;backface-visibility:visible;-webkit-backface-visibility:visible}
 #viewer .spine::before,#viewer .spine>u{display:none}
 #viewer .strip{position:absolute;top:0;height:100%;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
