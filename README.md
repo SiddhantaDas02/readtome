@@ -1,52 +1,57 @@
-# Read To Me
+# 📖 Read To Me
 
-*A digital book that feels like a real one.*
+**Your books, read aloud, inside a book that feels real.**
 
-Read To Me is a web app by Siddhanta Das. It brings the warmth of an old hardback to your screen and reads your books aloud while you follow along.
+Read To Me turns PDFs, EPUBs, Word files, pasted text and links into a calm reading and listening experience. Press play, follow each highlighted sentence, and let the pages turn themselves.
 
-## What you can read
+**Try it:** https://siddhantadas02.github.io/readtome/
 
-- EPUB, PDF and Word files
-- Pasted text
-- A link to an article or story
+## ✨ Features
 
-## Features
+**Listening**
+- Sentence-by-sentence reading with live highlighting
+- Your device’s own voice: Google US English on computers and Samantha on iPhone, with a fallback where unavailable
+- Speed and volume controls, and a sleep timer
 
-**A book you can dress.** Choose the cover material, colour, metal and engraving, or pick a ready-made set. Titles are foil-stamped and the tooling is raised and lit like real binding.
+**The book**
+- A Cover Studio for your hardback, with a choice of materials, colours, engravings and metals
+- A Paper Gallery with seven paper styles, from crisp white to parchment and manuscript, plus frosted glass pages
+- One or two pages with natural page turns, full screen, and classic or calligraphy fonts
+- Pictures from your files, shown in place and skipped by the voice
 
-**Paper with character.** Read on crisp white, cream, cotton rag, aged, parchment or manuscript paper. You can also switch to polished glass pages.
+**Your library**
+- Chapters, search, bookmarks and highlights
+- Automatic English translation of books in other languages
 
-**Read aloud.** Listen to your book while the current sentence is marked for you. Turn on glowing text or a soft page underglow in blue, purple, green, orange, pink or golden.
+**Atmosphere**
+- Light, beige and dark modes
+- Eighteen living backgrounds, including rain on glass, ocean waves, an underwater world with a curious octopus, cherry blossoms, shooting stars and fireworks
+- Tap the fireworks sky to launch your own
+- Colour and movement switches, page underglow and glowing text
 
-**Living backgrounds.** Fireworks, rain, underwater scenes, blossoms, falling snow, shooting stars and more. Tap the open background during Fireworks to launch your own.
+## 🚀 Getting started
 
-**Keep your place.** Highlight passages, add bookmarks, build a library, and back up or restore your reading data.
+**Mac:** open `ReadToMe-Mac.html` in Google Chrome.
 
-**Comfort.** Light, Dark and Beige themes, a choice of fonts, and a Focus mode that leaves only the book.
+**iPhone, iPad or Android:** open the link above and add it to your Home Screen (on iPhone or iPad: Safari, **Share → Add to Home Screen**).
 
-## Keyboard shortcuts (Focus mode)
+**Host your own copy:** unzip `ReadToMe-iPhone.zip`, upload its files to a GitHub repository and turn on GitHub Pages.
 
-| Key | Action |
-| --- | --- |
-| Space | Play or pause |
-| Left, Right | Turn pages |
-| Up, Down | Change sentence |
-| Esc | Bring the menus back |
+## 🛠️ Built with
 
-## Use it on iPhone
+Plain HTML, CSS and JavaScript, with no build step:
+- Web Speech API for narration
+- PDF.js, JSZip and Mammoth for reading files
+- Canvas and SVG for backgrounds, textures and engravings
+- IndexedDB and local storage for your library and settings
+- A service worker for the installable web app
 
-1. Open the published site in Safari.
-2. Tap **Share**, then **Add to Home Screen**.
-3. Launch it from your Home Screen like any other app.
+## 🔒 Privacy
 
-## Run it on your computer
+No account is needed, and your library stays in your browser. An internet connection is needed to load the file-reading libraries and fonts, and for links and translation. Links you paste are fetched through Jina Reader (r.jina.ai). Short text samples are sent to Google Translate to detect the language, and text in other languages is sent for translation.
 
-Open `index.html` in a modern browser. Installing and offline use need the site to be served over HTTPS, with `manifest.json`, `sw.js` and `icon.png` beside it.
+## 👤 Author
 
-## Publish with GitHub Pages
+Created by **Siddhanta Das**
 
-Upload the files to your repository, open **Settings**, choose **Pages**, and publish from your main branch.
-
-## A note
-
-This app is made for people who love books and miss turning pages. Open the cover, pick your paper, and stay a while.
+© 2026 Siddhanta Das. All rights reserved.
