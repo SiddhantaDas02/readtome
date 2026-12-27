@@ -390,12 +390,12 @@ body:not(.dark) #walls.mono i{opacity:.4}
 html body.glass #text .sheet.open{transition:background-color .4s ease}
 html body.glass.solidify #text .sheet.open{background-color:var(--bg)!important}
 /* closing the book: the writing sinks into the paper and the page arrows slip away with the menus */
-body.hush #text .sheet.open>*,body.hush #text .sheet.open::after,body.hush #ribbons{opacity:0!important;transition:opacity .95s cubic-bezier(.4,0,.4,1)!important}
+body.hush #text .sheet.open>*,body.hush #text .sheet.open::before,body.hush #text .sheet.open::after,body.hush #ribbons{opacity:0!important;transition:opacity .95s cubic-bezier(.4,0,.4,1)!important}
 body.hush .turner{opacity:0!important;pointer-events:none;transition:opacity .7s ease-in-out,translate .9s cubic-bezier(.4,0,.2,1)!important}
 body.hush #pgprev{translate:-18px 0}body.hush #pgnext{translate:18px 0}
 /* opening the book: the writing appears slowly on the settled pages */
-body.veil #text .sheet.open>*,body.veil #text .sheet.open::after,body.veil #ribbons{opacity:0!important;transition:none!important}
-body.ink #text .sheet.open>*,body.ink #text .sheet.open::after,body.ink #ribbons{transition:opacity 1.6s cubic-bezier(.4,0,.5,1) .2s}
+body.veil #text .sheet.open>*,body.veil #text .sheet.open::before,body.veil #text .sheet.open::after,body.veil #ribbons{opacity:0!important;transition:none!important}
+body.ink #text .sheet.open>*,body.ink #text .sheet.open::before,body.ink #text .sheet.open::after,body.ink #ribbons{transition:opacity 1.6s cubic-bezier(.4,0,.5,1) .2s}
 /* the moving gleam on the cover rests while the book is in motion, so every frame goes to the turning cover */
 #closed:is(.open,.closing) #sheen{animation-play-state:paused}
 </style>
@@ -1828,7 +1828,7 @@ const cover3 = {
   },
   async glide(from, to, lone, time = 1200){             // two blank pages travel between the book and the reader
     const ghosts = from.map((r,k) => { const g = document.createElement("div"); g.className = "ghost"; document.body.append(g);
-      const end = to[k]; Object.assign(g.style, box(end), {transformOrigin:"0 0", willChange:"transform"});
+      const end = to[k], shut = this.el.classList.contains("closing"), base = shut ? r : end; Object.assign(g.style, box(base), {transformOrigin:"0 0", willChange:"transform"});
       // the shading melts from one look to the other while the page travels: opened hardback <-> reading page
       const closing = this.el.classList.contains("closing"), sheets = [...$("text").querySelectorAll(".sheet.open")].filter(e => e.getBoundingClientRect().width);
       const sheet = sheets.length ? (k ? sheets.at(-1) : sheets[0]) : null;
@@ -1841,11 +1841,17 @@ const cover3 = {
         bound.animate([{opacity: closing ? 0 : 1}, {opacity: closing ? 1 : 0}], t);
         read.animate([{opacity: closing ? 1 : 0}, {opacity: closing ? 0 : 1}], t);
         const leaf = this.el.querySelector(k ? ".block" : ".face.inside"), a = getComputedStyle(leaf).borderRadius, z = getComputedStyle(sheet).borderRadius;
-        g.animate([{borderRadius: closing ? z : a}, {borderRadius: closing ? a : z}], {...t, easing:"steps(6,end)"});
+        const small = a.replace(/[\d.]+(?=px)/g, v => v * r.width / end.width);   // the corner is shrunk with the copy
+        g.animate([{borderRadius: closing ? z : a}, {borderRadius: closing ? small : z}], {...t, easing:"steps(6,end)"});
       }
-      g.animate([{transform:`translate(${r.left - end.left}px,${r.top - end.top}px) scale(${r.width / end.width},${r.height / end.height})`, opacity: lone === "from" && !k ? 0 : 1}, {transform:"none", opacity: lone === "to" && !k ? 0 : 1}],
+      const at = q => `translate(${q.left - base.left}px,${q.top - base.top}px) scale(${q.width / base.width},${q.height / base.height})`;
+      g.animate([{transform:at(r), opacity: lone === "from" && !k ? 0 : 1}, {transform:at(end), opacity: lone === "to" && !k ? 0 : 1}],
         {duration: calm ? 1 : time, delay: calm ? 0 : this.el.classList.contains("closing") ? 450 : 800, easing:"cubic-bezier(.45,0,.25,1)", fill:"both"});
       if (!calm && !this.el.classList.contains("closing")) g.animate([{opacity:0}, {opacity:1}], {duration:800, easing:"ease-in-out", fill:"backwards"});
+      // the reading area cuts the page shadow off below the sheet; the copy starts cut the same way and lets it out gently
+      if (shut && !calm && sheet) { let box = sheet.parentElement; while (box && box !== document.body && getComputedStyle(box).overflowY === "visible") box = box.parentElement;
+        const gap = box && box !== document.body ? Math.max(0, box.getBoundingClientRect().bottom - r.top - r.height) : 90;
+        if (gap < 90) g.animate([{clipPath:`inset(-90px -90px ${-gap}px -90px)`}, {clipPath:"inset(-90px -90px -90px -90px)"}], {duration:800, easing:"steps(16,end)", fill:"backwards"}); }
       return g; });
     await nap(time + (calm ? 0 : this.el.classList.contains("closing") ? 450 : 800)); return ghosts;
   },
@@ -1876,7 +1882,7 @@ const cover3 = {
       if (from) { await frames2();
         const run = this.glide(from, this.pages(), from[0].left === from[1].left ? "from" : "", 1150);   // a single page: its twin stays unseen until it leaves
         c.remove("landed"); const ghosts = await run;
-        c.remove("snap"); c.remove("gliding"); await frames2(); await this.fade(ghosts, 800); }
+        c.remove("snap"); c.remove("gliding"); await frames2(); await this.fade(ghosts, 1400); }
       else c.remove("snap","gliding");
     }
     c.remove("open"); $("covmsg").textContent = ""; await nap(1280); c.remove("closing");
