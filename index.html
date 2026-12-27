@@ -427,6 +427,22 @@ body.tg.live.dark[data-paper]:not(.glass) :is(#text,.leaf) p.para span[data-n].o
 .ghost{backface-visibility:hidden;-webkit-backface-visibility:hidden;contain:layout style}
 .ghost>i{will-change:opacity}
 </style>
+<style>
+/* opening the studio: the real cover steps aside the instant the 3D book takes over (it used to linger, shrunk, for half a second) */
+body.viewing #closed .scene .lid .face.front{visibility:hidden!important;transition:none!important}
+/* closing the book: nothing on the front can show through the pages; the title inks in once the cover is past upright,
+   and the buttons rise gently after it has landed */
+#closed .lid .face.front,#closed .lid .face.front *{-webkit-backface-visibility:hidden;backface-visibility:hidden}
+#closed .scene .face.front .covbtns{transition:visibility 0s,opacity .45s ease .1s,translate .6s cubic-bezier(.2,.8,.2,1) .1s}
+#closed.closing .scene .face.front :is(.plate,.covbtns){visibility:hidden!important;opacity:0!important;translate:0 12px;transition:none!important}
+#closed.closing.open .scene .face.front :is(h2,.author){opacity:0!important;transition:none!important}
+#closed.closing:not(.open) .scene .face.front :is(h2,.author){transition:opacity .4s ease .6s!important}
+@media(max-width:700px),(max-height:500px){
+  body #viewer .f.front{border-radius:0 calc(12px*var(--rk,1)) calc(12px*var(--rk,1)) 0}
+  body #viewer .f.back{border-radius:calc(12px*var(--rk,1)) 0 0 calc(12px*var(--rk,1))}
+  body #viewer .rest{border-radius:calc(4px*var(--rk,1)) calc(12px*var(--rk,1)) calc(12px*var(--rk,1)) calc(4px*var(--rk,1))}
+}
+</style>
 </head>
 <body>
 <div id="wall" aria-hidden="true"></div>
@@ -3900,11 +3916,7 @@ function dress(){
   const front = W => want(spec,W,0).then(o => ready(o).then(() => o));
   const whole = (W,F) => Promise.all([front(W), B?.get(d,F,0,bind)]);
   if (made.has(id) && (!B || B.peek(d,B.FINE,bind))) return ready(made.get(id)).then(() => put(made.get(id), B?.peek(d,B.FINE,bind)));
-  let sharp = false, late = 0;
-  if (document.body.classList.contains("studio") && !noHelp) late = setTimeout(() => {      // only a slow phone ever sees the draft
-    if (sharp || ticket !== asked) return;
-    whole(SKETCH,SKETCH).then(([o,f]) => { if (sharp || ticket !== asked) return; paint(o); if (f) B.apply(f); }); }, 900);
-  return whole(HQ, B?.FINE).then(([o,f]) => { sharp = true; clearTimeout(late); put(o,f); });
+  return whole(HQ, B?.FINE).then(([o,f]) => put(o,f));                    // one swap, only when every face is sharp
 }
 const keep = d => { store.set("cover:" + key, d); dress(); };
 const set = (k,v) => { const d = design(); d[k] = v; keep(d); swatches(); ahead(); };
@@ -3936,17 +3948,15 @@ function ahead(wait=60){
     const B = noHelp ? null : window.bookFaces; B?.drop();
     const view = dlg.getBoundingClientRect(), list = [...dlg.querySelectorAll("#sets button,#bind button,#p0 button,#p1 button,#p2 button,#p3 button")].map(b => { const r = b.getBoundingClientRect();
       return [r.bottom > view.top && r.top < view.bottom, specOf(b)]; }).sort((a,b) => b[0]-a[0]);
-    for (const [seen,d] of list) if (!made.has([...d,HQ].join())) want(d,SKETCH,seen ? 2 : 2.4);      // a quick proof of every choice first
     for (const [seen,d] of list.slice(0, phone ? 24 : 48)) want(d,HQ,seen ? 3 : 4);                  // then each one at full sharpness
     if (B) {                                                                             // spine and back for the same choices, and the other bindings
       const near = list.filter(x => x[0]).slice(0, phone ? 8 : 30);
-      for (const b of BIND) { B.get(design(), SKETCH, 2, b); if (!BOARD[b]) B.get(design(), B.FINE, 3, b); }
-      for (const [,d] of near) B.get(d, SKETCH, 2.2);
+      for (const b of BIND) if (!phone || !BOARD[b]) B.get(design(), B.FINE, 3, b);
       for (const [,d] of near.slice(0, phone ? 3 : 14)) B.get(d, B.FINE, 4);
     }
   }, wait);
 }
-const near = e => { const b = e.target.closest?.("#sets button,#bind button,#p0 button,#p1 button,#p2 button,#p3 button"); if (b && !noHelp) { const d = specOf(b), p = e.type === "pointerdown" ? 0 : 1, bn = b.parentElement.id === "bind" ? b.dataset.n : undefined; want(d,SKETCH,p); want(d,HQ,p); window.bookFaces?.get(d,SKETCH,p,bn); window.bookFaces?.get(d,window.bookFaces.FINE,1,bn); } };
+const near = e => { const b = e.target.closest?.("#sets button,#bind button,#p0 button,#p1 button,#p2 button,#p3 button"); if (b && !noHelp) { const d = specOf(b), p = e.type === "pointerdown" ? 0 : 1, bn = b.parentElement.id === "bind" ? b.dataset.n : undefined; want(d,HQ,p); window.bookFaces?.get(d,window.bookFaces.FINE,p,bn); } };
 dlg.addEventListener("pointerdown", near); dlg.addEventListener("pointerover", near);
 dlg.addEventListener("scroll", () => ahead(200), {passive:true});
 const use = b => { if (b) { key = b.key; title = b.title; const a = String(b.meta_?.author || "").trim(); author = a && "—" + a; return dress(); } };
@@ -3979,7 +3989,8 @@ window.snapAll = () => { const el = q("closed"), was = el.dataset.binding || "Ha
   el.dataset.binding = was; el.offsetWidth; el.classList.remove("measuring"); window.shot = shots[was]; };
 const open = mode => { leaving?.cancel(); leaving = null; dlg.className = mode; q("looktitle").textContent = mode === "paper" ? "Paper Gallery" : "Cover Studio"; dlg.scrollTop = 0;
   if (mode === "paper") { dlg.show(); gallery(); return; }
-  build(); dlg.show(); swatches(); dress();                     // ready before anything moves
+  build(); dlg.show(); swatches();
+  const worn = q("closed").classList.contains("faced"), drawn = Promise.resolve(dress()).catch(() => {}), dressed = worn || drawn;   // ready before anything moves
   clearTimeout(readying); readying = setTimeout(() => { if (dlg.open && !leaving) ahead(); }, 1700);   // the rest once all is still
   const enter = () => { if (!dlg.open || leaving) return;
     if (!document.body.classList.contains("studio") && !document.getElementById("viewer")) window.snapAll();
@@ -3987,7 +3998,8 @@ const open = mode => { leaving?.cancel(); leaving = null; dlg.className = mode; 
     document.body.classList.add("studio"); q("closed").classList.remove("tucked"); };
   clearTimeout(entering);
   if (document.body.classList.contains("studio") || document.getElementById("viewer") || calm.matches) return enter();
-  q("closed").classList.add("tucked"); dlg.classList.add("wait"); entering = setTimeout(enter, 430); };   // as the last box fades
+  q("closed").classList.add("tucked"); dlg.classList.add("wait");
+  const turnNo = entering = setTimeout(() => Promise.race([dressed, new Promise(ok => setTimeout(ok, 2200))]).then(() => { if (turnNo === entering) enter(); }), 430); };   // as the last box fades
 const shut = () => { if (!dlg.open || leaving) return; clearTimeout(entering); clearTimeout(readying); window.takeoff = null; q("closed").classList.remove("tucked");
   if (dlg.classList.contains("wait") && !dlg.classList.contains("go") && !document.body.classList.contains("studio")) return dlg.close();   // still out of sight
   for (const j of jobs.values()) if (!j.busy && j.pri > 1) jobs.delete(j.id);          // drop work queued ahead, so leaving stays smooth
@@ -4234,6 +4246,7 @@ function make(){
 function shape(){                       // measure once: spine arc, hidden inner box, lettering where the real cover has it
   const soft = closed.dataset.binding === "Paperback", W = stage.offsetWidth, D = W*(soft ? .11 : .19);
   box.soft = soft; box.bound = closed.dataset.binding; box.style.setProperty("--d", D + "px");
+  box.style.setProperty("--rk", Math.min(1, W/(window.shot?.w || W)));
   const [c1,c2,c3] = solid.querySelectorAll(".core"), i = 1.5;
   Object.assign(c1.style, {inset:`${i}px ${i}px ${i}px 0`, transform:`translateZ(${D/2-i}px)`});
   Object.assign(c2.style, {inset:`${i}px 0 ${i}px ${i}px`, transform:`rotateY(180deg) translateZ(${D/2-i}px)`});
@@ -4256,13 +4269,14 @@ function walls(W, H, D, T, IN, OUT, R){
     e.style.cssText = `left:${x - w/2}px;top:${y - h/2}px;width:${w}px;height:${h}px;transform:${turn}`; solid.append(e); return e; };
   const cx = W/2, cy = H/2, z = D/2 - T/2;
   for (const s of [1,-1]) {                                  // front board, then back board
-    const C = R > 2 ? 12 : 4, h = IN + C;                         // only the strips of lining that can be seen, right into the rounded corners
+    const rk = matchMedia("(max-width:700px),(max-height:500px)").matches ? +box.style.getPropertyValue("--rk") || 1 : 1, C = (R > 2 ? 12 : 4)*rk, h = IN + C;                         // only the strips of lining that can be seen, right into the rounded corners
+    const Re = R*rk;                                            // the thin edges stop where the (smaller) corner begins
     for (const top of [true, false]) {
       const e = wall("lining", "0,0," + -s, W, h, cx, top ? h/2 - .25 : H - h/2 + .25, `translateZ(${s*(D/2 - T)}px)${s > 0 ? " rotateY(180deg)" : ""}`);
       e.style["border" + (top ? "Top" : "Bottom") + (s > 0 ? "Left" : "Right") + "Radius"] = C + "px"; }
-    wall("rim", "0,-1,0", W - R, T + .5, (W - R)/2, cy, `translate3d(0,${-H/2}px,${s*z}px) rotateX(90deg)`);
-    wall("rim", "0,1,0", W - R, T + .5, (W - R)/2, cy, `translate3d(0,${H/2}px,${s*z}px) rotateX(-90deg)`);
-    wall("rim", "1,0,0", T + .5, H - R, cx, cy, `translate3d(${W/2}px,0,${s*z}px) rotateY(90deg)`);
+    wall("rim", "0,-1,0", W - Re, T + .5, (W - Re)/2, cy, `translate3d(0,${-H/2}px,${s*z}px) rotateX(90deg)`);
+    wall("rim", "0,1,0", W - Re, T + .5, (W - Re)/2, cy, `translate3d(0,${H/2}px,${s*z}px) rotateX(-90deg)`);
+    wall("rim", "1,0,0", T + .5, H - Re, cx, cy, `translate3d(${W/2}px,0,${s*z}px) rotateY(90deg)`);
   }
   wall("lining", "1,0,0", D - 2*T, H, cx, cy, `translateX(${1.5 - W/2}px) rotateY(90deg)`);
   const deep = D - 2*T - .4, edge = (sel, css) => solid.querySelector(sel).style.cssText += css;
@@ -4598,9 +4612,7 @@ async function make(){
   const d = JSON.parse(closed.dataset.design || "null"); if (!d) return;
   const binding = closed.dataset.binding || "Hardback", id = idOf(d,binding); if (id === done) return;
   const mine = ++turn, ready = peek(d, FINE); if (ready) return apply(ready);
-  let sharp = false;
-  if (document.body.classList.contains("studio")) get(d, 340, 0, binding).then(f => { if (!sharp && mine === turn) { apply(f); done = ""; turn = mine; } });
-  const f = await get(d, FINE, 0, binding); sharp = true;
+  const f = await get(d, FINE, 0, binding);
   if (mine === turn) apply(f);
 }
 const soon = wait => { clearTimeout(timer); timer = setTimeout(() => make().catch(e => console.warn("Cover faces", e)), wait); };
