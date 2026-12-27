@@ -612,7 +612,149 @@ function sentences(para){
   if (carry.trim()) out.push(carry.trim());
   return out;
 }
-const clean = t => t.replace(/\u00ad/g,"").replace(/\s+/g," ").trim();
+const clean = t => t.replace(/\u00ad/g,"").replace(/[\ufb00-\ufb06]/g, c => c.normalize("NFKC")).replace(/\s+/g," ").trim();
+/* a reading-progress mark such as "0.0%" printed in the margins of some files: not part of the book, never read */
+const PROGRESS = /^[\s|()\[\]–—-]*\d{1,3}([.,]\d+)?\s*%[\s|()\[\]–—-]*$/;
+
+/* ---------- letters a file has stored wrongly ----------
+   Many PDFs join two letters into one shape (Th, fi, ff, tt…) and record it as an odd symbol or an invisible code,
+   so the page shows a gap and the voice says "per cent" or "per mille". Each such code is matched against the words
+   of the book itself and put back as letters. */
+const LOST = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\ue000-\uf8ff\ufffd‰‱]/g;
+const ODD = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\ue000-\uf8ff\ufffd‰‱ƟƩŌ%#$&¤§¶]/;
+const JOINED = ["Th","th","fi","fl","ff","ffi","ffl","ft","tt","ti","tti","ct","st","ch","ck","tf","fb","fh","fk","fj","Qu"];
+const COMMON = ("the that this they them then there their these those than thing think though thought through three with other another " +
+  "mother father brother together whether nothing something anything everything either rather further gather weather north south both " +
+  "month earth death truth health teeth path worth first find fire fine figure field fight fill final five fish office often offer off " +
+  "effort effect different difficult official officer staff stuff coffee suffer after left soft gift shift lift loft craft draft " +
+  "little better letter matter bottom button pretty battle attention time until still nation action question motion station fact act " +
+  "direct perfect which such much each child change chance check back black quick thick rock luck flat floor fly flow flower flight " +
+  "reflect conflict influence fifteen fifty define benefit profit").split(" ");
+const OPENS = /(^|[.!?…]["”'’]?\s+|\n)["“‘]?$/;
+function mender(texts){
+  const known = new Set(COMMON), broken = new Map();
+  for (const t of texts) for (const w of t.match(/[\p{L}\u0000-\u0008\u000e-\u001f\u007f-\u009f\ue000-\uf8ff\ufffd‰‱%#$&¤§¶]+/gu) || []) {
+    if (!ODD.test(w)) { known.add(w.toLowerCase()); continue; }
+    for (const c of new Set(w)) if (ODD.test(c) && /\p{L}/u.test(w.replace(/[ƟƩŌ]/g,""))) (broken.get(c) || broken.set(c, new Set()).get(c)).add(w);
+  }
+  const swap = new Map();
+  for (const [c, words] of broken) {
+    let best = "", score = 0;
+    for (const j of JOINED) {
+      let n = 0; for (const w of words) if (known.has(w.split(c).join(j).toLowerCase())) n++;
+      if (n > score) { best = j; score = n; }
+    }
+    // an everyday symbol (%, &, $…) is only replaced when several different words prove it
+    if (!best || (!c.match(LOST) && !/[ƟƩŌ]/.test(c) && (score < 3 || score < words.size * .6))) continue;
+    if (best === "th" || best === "Th") {          // seen only at the start of sentences: it is the capital shape
+      const at = texts.join("\n").split(c); let inside = 0;
+      for (let k = 0; k < at.length-1 && k < 300; k++) if (!OPENS.test(at[k].slice(-8))) inside++;
+      best = inside ? "th" : "Th";
+    }
+    swap.set(c, best);
+  }
+  return t => {
+    if (swap.size) t = t.replace(/[\p{L}\u0000-\u0008\u000e-\u001f\u007f-\u009f\ue000-\uf8ff\ufffd‰‱%#$&¤§¶]+/gu, (w, at) =>
+      !/\p{L}/u.test(w) ? w : [...w].map((c,k) => { const j = swap.get(c);
+        return j === "th" && !k && OPENS.test(t.slice(Math.max(0, at-8), at)) ? "Th" : j ?? c; }).join(""));
+    return t;
+  };
+}
+/* whatever could not be recovered is never spoken */
+const spoken = t => t.replace(LOST, (c, at, s) => (c === "‰" || c === "‱") && /\d\s?$/.test(s.slice(0,at)) ? c : "")
+  .replace(/(?<!\d\s?)%/g, "").replace(/^[^\p{L}\p{N}]*$/u, ",");
+/* Some PDFs hand a joined pair over as a plain blank, leaving "o er" for "offer". The page's drawing list still holds
+   the shape that was there, so each blank of that kind gets its own mark, which mender() then turns back into letters. */
+async function lostShapes(OPS, page, items, marks){
+  const {fnArray, argsArray} = await page.getOperatorList(), glyphs = [], stack = [];
+  let font = "";
+  fnArray.forEach((f,k) => {
+    const a = argsArray[k];
+    if (f === OPS.save) stack.push(font);
+    else if (f === OPS.restore) font = stack.pop() ?? font;
+    else if (f === OPS.setFont) font = a[0];
+    else if (f === OPS.showText) for (const g of a[0]) if (g && typeof g === "object") glyphs.push({c:(g.unicode || "").normalize("NFKC"), code:g.originalCharCode, font});
+  });
+  // each typeface has one true space; any other blank is a shape whose letters were not recorded
+  const blank = g => !/[^\s\u0000-\u001f\p{Cf}]/u.test(g.c), count = {}, all = {};
+  for (const g of glyphs) { all[g.font] = (all[g.font]||0) + 1; if (blank(g)) (count[g.font] ||= {})[g.code] = (count[g.font][g.code]||0) + 1; }
+  const space = {};
+  for (const f in count) { const [code, n] = Object.entries(count[f]).sort((a,b) => b[1] - a[1])[0]; space[f] = count[f][32] ? 32 : n > all[f] * .08 ? +code : -1; }
+  const lost = g => blank(g) && g.code !== space[g.font] && g.code !== 32 && g.code !== 160;
+  if (!glyphs.some(lost)) return;
+  let at = 0;
+  for (const it of items) {
+    let out = "";
+    for (const c of it.str || "") {
+      if (/[\s\u0000-\u001f]/.test(c)) { out += c; continue; }
+      let j = at; while (j < glyphs.length && j < at + 40 && !glyphs[j].c.includes(c)) j++;
+      if (!glyphs[j]?.c.includes(c)) { out += c; continue; }
+      const passed = glyphs.slice(at, j); at = j + (glyphs[j].c.endsWith(c) ? 1 : 0);
+      if (passed.some(lost)) out = out.replace(/[\s\u0000-\u001f]+$/, "") + joins(passed);
+      out += c;
+    }
+    // shapes at the end of a piece, before its next blank
+    const tail = []; let j = at; while (j < glyphs.length && blank(glyphs[j])) tail.push(glyphs[j++]);
+    if (out && /[\s\u0000-\u001f]$/.test(it.str) && tail.some(lost)) { out = out.replace(/[\s\u0000-\u001f]+$/, "") + joins(tail); at = j; }
+    it.str = out;
+  }
+  function joins(passed){
+    return passed.map(g => { if (!lost(g)) return blank(g) ? " " : "";
+      const key = g.font + ":" + g.code;
+      if (!marks.has(key)) marks.set(key, String.fromCharCode(0xf000 + marks.size));
+      return marks.get(key); }).join("").replace(/ +/g, " ");
+  }
+}
+
+/* English words that contain fi, fl or ff, and the real words that look like one of them with those letters gone.
+   From SCOWL, Copyright 2000-2011 Kevin Atkinson. Permission to use, copy, modify, distribute and sell these word lists
+   and output created from them for any purpose is granted without fee, provided this notice is kept. Provided "as is". */
+const LIG_WORDS = "AacetifiedIsCidificationNsHedIrIsCriflavineBerificationGedHsBffabilityFleGyEirGeHsGsDectGationLsGedIlyGingJlyHonJalKteMlyJsHveJlyJnessGlessKnessGsEnpinscherNsErentEttuosoDianceIdIsHingGtEcheEdavitJsEliateJdJsIingJonLsJveEnalFeGdFitiesIveHyErmGableHntHtionLsJveLlyLsIoryGedHrGingGsExFationKsFedGsFingDlatusEictHedHingIonKsIveKlyHsEuenceHtIlyFxDordGabilityIleJyGedGingGsFestIationIedIingIsDranchiseLdLsKingFyGsEicateJsIiveLsFghtIedIingIsEontHedHingHsDusionIsCicionadoKsDeldDreClameEtoxinDoatDutterCtereffectLsBgraffeBirfieldIsElowBlfilariaJsCkalifiedJsCooflyBmmonifiedJsCplificationNsHedIrJsIsBngelfishJesCtefixHesDipacifistBrcherfishEfiendJsCgufiedHsCtificeIrJsIsHialKityKlyKnessBurifiedHsAbackfieldJsGllGreIdIsHingFlowIsCffleGdGmentGrHsGsFingCiliffHsClefireIsDlflowerCrfingEliesFyCsifixedCtfishDtlefieldLsBeatificIallyJtionNsHedIsDutificationIedJrKsJsCccaficoCefierGstFnessGgCfitFsFtedGingJlyCllflowerKsCneficHeIdInceJtKlyIsHialKlyJriesKyGtHedHingHsBibliofilmCffEedEinGgEsDidElarDlagellateCllfishCofilmHsBlackfishDstoffIsCindfishCoodfinDwfishFliesGyCuefishIesDffFedGrHsGstFingFlyFnessFsBoarfishCffinGsEoCnefishDfireHsCtfliesFyCuffantIsFeGsDrgeoisificationCwfinGsCxfishBreadstuffKsCiefingIsFlessGyCownfieldCushoffIsBuffEaloHedIsHingEedFrGedGingGsFtGedHrGingJsGsEingEleheadKsEoFonHeryHishHsEsClletproofingEfightJerLsJingJsGnchJesCmbailiffCshfireCtterfingeredMsIshHliedKsIyJingAcaffEeinatedHeEsCitiffHsClcificIationHedIsDorificCmouflageKdKrLsKsJingDpfireIsCndlefishEyflossDfieldCprificationHgIsCrnifiedIsCshflowDtoffHsCtchfliesHyDfishHesCuliflowerLsCvefishBeasefireJsCrtifiableKyHcateLdLsKingLonNsHedIrIsBhaffFedGrHedIrHingHsFierHstGnchJesHgFsFyEingDufferHurJedJingJsCeckoffIsDsterfieldMsCieflyDffchaffFonHierKsGrobeDldproofingClorofluorocarbonSsCuffFedFingFsFyBircumflexKesIuentJousCtificationGedHsBlarificationNsHedIsDssifiableIcationOsLoryIedKsJrKsJsCiffFhangerLsJingFierHstFsFtopIsFyDngfilmHshCosefistedHttingBoalfieldJsGshCckfightJingJsCdfishHesDificationMsGedHrIsHsCefficientLsCffEeeGcakeKsGhouseLsGmakerLsGpotJsGsFrGdamJsGsEinGedGingGsEleCiffedGurIsHseJsFingFureIdIsHingClorfieldFificCmfierGstFtGsDmodificationCneflowerKsDfidantJeKsJsGeHdHnceKsItJialMityMlyJlyHrIsHsGingJlyFgurableJtionNalPlyNismQsNsLveIeJdJsIingFnableGeHableHdHmentLsHrHsItGingFrmHableIndItionMsJoryHedJlyHingHsFscableIteKdKsJingKonMsJorLsLyFtureJsFveElagrantJtionNsGteIdIsHingIonKsFictIedIingLlyJveIsIualFuenceKsItGxHesDspecificDtraflowKsCrnfieldJsFlakeJsGourHwerKsCunteroffensiveQsLrMsFrifiedCwfishBrayfishIesCossfireJsFruffJedJingJsCucifiedIsHxIesIionLsBuckooflowerMsCffEedEingEsCtoffGsDtlefishKesBycloparaffinAdaffEierGstFlyFnessEodilIsEyCmselfishHliesIyCndifiedIsEruffIyCyfliesFowerJsFyBeaflyDlfishCbriefingKsCcaffGeinateMdMsLingMonGsElcificationJedKrKsDlassificationKedLsCdifferentiationRsCerflyCfferFstDianceGtHlyEbrillateLionOsLorNsEcienciesJyItJlyGtHsEedFrFsEladeIsFeGdGmentGrHsGsFingEnableIyFeGdGrHsGsHtFiendumIsGngGteIlyInessHionKalKsIveKlyKnessEveDlagrateJionJorFteHdHsGingHonJaryJistGorIsEectHableHedHingIonKsIveHorJsHsFxedEocculateFrationFwerIedIingIsEuxionChumidificationKedLrMsLsCificGationFedGsCmulsifiedKsDystificationJedKsCnazifiedJsDitrificationJedKsCsertificationCtoxificationIedJsCvilfishEtrifiedKsBichlorodifluoromethaneCffEedFrGedHnceKsJingItJiaLbilityMleLeLlMlyMsLteNdNsMingNonPsMorOsJlyJnessGingGsEicileGultJiesJlyJyFdenceItJlyFngEluentEractIedIingJonJveIometerIsEsEuseHdHlyHnessHrIsHsGibleHngHonJalHveIityCgnifiedIsCnoflagellateOsCsaffectJedLlyJingKonKveJsGiliateMdMsLingMonMveHrmGorestLedLingLsDcomfitJedJingJsJureDfigurationIeJdJmentNsJsIingDinflationDqualificationQsKedLsDsatisfiedLsDtaffHsDulfideHramKsCversificationJedKsBobsonfliesIyCffEedEingEsCgfightIsFshHesCllarfishCwnfieldBraffDgonfliesIyCumfireIsGshBuffEedFlGsFrGsEingEsClcificationHedIsBwarfingGshInessMesHmByestuffIsAearflapHsDmuffHsBdificationGeHsFedGrHsGsBffDableEceGableGdGmentGrGsFingDectGedGingHveJlyJnessIitiesKyGorIsGsGualJitiesLyJlyJnessNesIteKdKsJingKonMsEdEminacyIteKlyHizeKdKsJingEndiHsErentFvesceKdKnceLtMlyKsJingEteGlyGnessDicaciousLlyLnessPesHyFienciesJyItJlyEgiesFyEngDleurageKsEoresceKdKnceLtKsJingEuenceHtIsFviaIlHumFxGesDortGfulGlessKlyKnessGsDronteryDsDulgenceItJlyEseGdGsFingGonIsGveIlyInessBlderflowerCectrificationJedKrLsKsCfinEshDlandEockBmulsificationIedJrKsJsBnfeoffDiladeIdIsHingDleurageCgulfingBsterifiedJsBtherifiedJsBxemplificationPsNveJedKrKsAfaffEedEingEsCllfishEoffHsDsifiabilityJleHcationNsHedIrJsIsCultfinderLsJingBebrificCedstuffJsClicificCnnelflowerCoffFeeFsBiacreDnceGeHsGsDscoGesDtEsCbDbedFrGsEingDerFboardFedFfillFglassFsDriformFlGlaIteKdKsJingKonHiformGsFnGogenKsHlysesKinMsLsHusEoblastKsFidGnFmaHtaFsisFticFusFvascularDsEterDulaGeGrCcheFsEuFsDkleGnessGrGstFyDoDtileFonHalJizationQsLeMdMsLingJlyHistHsFtiousKlyKnessFveHlyHnessDusCdDdleGdGheadKsGrHsGsHtickLsGwoodFierHstGngFyDeicommissaryMumFsmElityDgeFtGedGinessLesIgGsGyDucialHriesIyCeDfEdomHsEsDldFedGrHsFfareJsFingIsFpieceFsGmanHenGtoneKsFworkJerLsDndFishIlyInessFsDrceGlyGnessGrGstEierGstFlyFnessEyDstaGsCfeErFsEsDteenHsHthJsEhFlyFsEiesGthIsEyCgDhtFbackFerHsFingFsDmentHsDsDuralGntGteHionIveKlyKnessFeGdGheadKsGrHsGsFineIsHgDwortHsClaEgreeIsEmentIaryIedIousIsErFiaHeHlHnHsesIisEtureIsDbertHsDchFedGrGsFingDeEableEdEfishEnameIsErFsEsEtDialGlyFteGionJsEbegFusterKedLrMsKingKsEcideEformEgreeIdIingIsEngGsDlEagreeEedFrGsFtGedHrGingGsEiesFngHsFpGedGingGsFsterEsEyDmEdomEedEierGstFlyFnessGgEmakerJsHingEographyEsFtripJsEyDoEplumeEseDsEesDterGabilityIleGedHrIsGingGsEhFierHstGlyGnessFyErateIdIsHingIonDumCmbleEriaHteIionCnDableEgleHdHrIsHsGingElFeGsFismHtIsGtyGzationHeIdIsHingFlyFsEnceHdHsGialJlyHerJsHngDbackHsDchFesDdEableEerGsEingHsEsDeEableEdElyEnessErFyEsFpunFseHdHsGingFtDfishEootDgerGboardLsHreadthNsGedGingJsGlessHingKsGmarkKsGnailKsGprintLedLingLsGsHtallLsGtipJsDialGsEcalFkierIstHnessIgGyEngGsEsFesFhGedHrIsHsGingEteGlyGnessKesFudeIsDkEedEingEsDnedEyDoEchioDsCorinFturaCppleGsCrDeEarmHsEbackGllIsGseIsFirdIsFoardHtIsGmbIedIingLsIsGxHesFrandJsHtIsGeakJsGickJsFugHsEcrackerLsGestEdFampFogHsFrakeJsEfightJerLsJingJsFliesGyEguardJsEhouseJsElessFightJerLsFockIsEmanFenEplaceJsGugIsFowerFroofJedJingJsErFsEsFcreenKsFideIsFtoneJsHrmJsEtrapIsGuckJsEwallIsGrdenGterFeedIsFoodGrkIsHmDingGsDkinGsDmEamentJalJsEedFrFstEingElyEnessEsEwareDnDryDsEtFbornJsFhandFlingGyFsDthFsCscEalGlyGsEsDhEboltGwlIsEcakeIsEedFrGiesGmanHenGsGyFsFyeEgigHsEhookIsEierGstFlyFnessGgEmealFongerKsEnetHsEplateJsFondIsEtailIedIingIsEwifeGvesFormIsEyDsileGityFonHableHsFparousFrostralEureHdHsDtEfightJsFulHsEicGuffJsEsEulaHsGousCtDchFesDfulGlyGnessDlyDmentHsDnessDsDtedFrGsFstEingHlyHnessLesHsCveEfoldEpennyErFsEsCxDableEteGdGsFingGonIsGveIsDedFlyFnessJesErFsEsDingGsEtyDtureHsCzgigGsDzEedFsEierGstFngEleGdGsFingEyBlabEbergastLedLingLsFierHstGlyGnessFyEellateHumDccidHityHlyHnessEkFeryFsEonDgEellaIntKsIrIteKdKsJingKonJorLyHiformHumFoletJsEgedGrFingFyEitiousKlyKnessEmanFenEonGsEpoleIsEranceIyHtIlyEsFhipIsFtaffJsGoneJsDilFedFingFsErFsDkEeFdFrFsFyEierGstFlyFnessGgEyDmEageEbeGauIsIxGedGingGsFoyanceKyJtKlyEeFdFnGcoIsGsFoutFproofKedKingKsFrGsFsFthrowerMsEingHoIsHsEmabilityHleJsDnEchEgeGdGsEkFedGrHsFingFsEnelHedItteHingHsEsDpEdoodleEjackIsEpedGrHsFingEsDreFdFsFupHsEingDshFbackJsGoardGulbJsFcardJsGubeJsFedGrHsGsHtFgunIsFierHstGlyGnessHgFlightKsFoverFyEkFetFsDtEbedHsFoatIsFreadEcarHsEfeetFishIesFootIedIsEheadIsEironIsElandFetHsFingFyEmateIsEnessEsEtedGnHedIrHingHsGrHedIrJsHingKlyHsHyGstFieGngGshFopHsEulenceJiesJyItJlyFsEwareGysFiseFormIsDunchFtGedHrGierIstHngJlyGsGyDvescentEinGeEoneFproteinGurpurinFrGedGfulGingJsGlessGousGsHomeGyDwEedEingElessIlyInessEsEyDxEenEseedIsDyEedFrGsEingEsCdCeaEbagHsGneIsFiteIsEmEpitHsEsEwortIsDckFedFingFsEtionIsDdEgeGdGsFingFlingJsFyDeEceGdGrHsGsFierHstGlyGnessHgFyEingErFinglyEsEtFedGrGstFingIlyInessFlyFnessFsDnseDshFedGrGsFierHstGnessKesHgIsFlessGierIstHnessGyFpotIsFyDtchGerDuretteFonDwEsDxEdollarsEedFsEibilitiesKyGleInessMesHyFleFngFonHsEorGsEtimeEuosityGusFreHsDyCibbertigibbetPsDckFedGrHedHingKlyHsHtailHyFingFsDedErFsEsFtDghtGedGierIstHlyHnessGlessGpathGsGyDmflamImedKrLyJingIsEsierHstGlyGnessFyDnchGedHrHsGingEdersEgFerFingFsEtFierHstGlyGnessFlockJsFsFyDpEpancyHtIlyFedGrHsGstFiesGngFyEsDrtFationKsJusLlyLnessFedFingFsFyDtEchGesEeEsEtedGrHedHingHmouseHsFingDvverCoatFableGgeFedGrHsFierHstGngFplaneKsFsGtoneFyDcEcinaucinihilipilificationFoseFulantIteKdKsJingKonHeInceJtIsHusGsEkFedFingFsFyEsDeEsDgEgedGrHsFingIsEsDngDodFedGrFgateJsFingIsFlightKedKingKsHtFplainKsFsFwaterKsErFageFboardKsFedGrFingFmanFsGhowJsFwalkerLsEziesFyDpEhouseJsEpedGrFierHsItGlyGnessHgFyEsDrEaFlGlyFsEeatedFscenceJtFtGsEiatedFbundaFcultureMsFdGityGlyGnessFlegiaJumFnGsFstHicHsEuitEyDssFedGsFierHstGlyGnessHgFyDtageFtionJsEillaIsEsamDunceHdHsGingGyFderIedIingIsErFedFinessHgGshIedJrJsIingFsFyEtFedGrHsFingFsDwEageHsEchartJsEedFrGageGbedJsGedHrHtGierIstHlyHnessIgJsGlessHikeGpotJsGsGyEingHlyEnEsCtCuDbEbedFingEsDctuantHteJdJsIingJonLsDeEncyFtGlyEsDffFedFierHstGlyGnessHgFsFyDgelhornKsDidFextractFicsGtyGzeIdFlyFnessJesFsDkeFsEierGstEyDmeFsEmeriesHyFoxHedIsHingEpFedFingFsDngEkFedFiesGngFsFyGismDorFeneGsceJdJinLsJnceKtJsIingFicGdateKdKsJingKonHeIsGnateJionHeGteFocarbonMsGmeterGscopeLsKicLesKyHisFsGparJsExetineDrriedHsFyGingDshFedGrGsHtFingFnessEterHedHingHsDteFdFrFsEingFstHsEterHboardHedHingHsHyEyDvialGtileFomarineDxEedFsEingFonHsEmeterCyDableEwayDbackElowHnEoatEyFsDcatcherKsDingDleafGvesDmanDoverHsDpaperIsFstHsDsheetIsEpeckIedIingIsEwatterKsDteErapHsDwayGsEeightJsEheelIsBoamflowerKsCodstuffJsCrefingerKsDficateDmfittingDtificationNsHedIrJsIsCurflusherCxfireBrigorificCogfishCuctificationOsMveIedJsBulfillHedIrHingHmentHsAgadfliesFyCffEeFdFrGsFsEingEsCllfliesGyCrfishHesCsifiedHsCufferHsBentrificationIedJrJsDuflectJedJingKonMsJorJsHxionLsCoscientificBigaflopsCllyflowerLsCraffeHsBlobefishGlowerLsDrificationHedIrIsBoatfishCfferGsCldfieldJsGnchJesGshIesDfingHsCniffCofierGstFlyFnessGgDsefishBraffitiIstHoDinfieldKsDtificationNsHedIrIsCeenfieldHnchGliesHyCiffeFinHsFonHsCuffFerGstFlyFnessBuffEawGedGingGsCitarfishCnfightIerKsIsFreElintIsAhafizCgfishCndcuffIedIingIsEoffHsCwfinchIesCyfieldIsBeadfirstCllfireIsBighflierJsCppogriffBogfishCnorificJabilitudinitatibusKllyJsCofingCrrificIallyJtionHedIsDsefleshHiesHyCusefliesHyBuffEedEierGstFlyFnessGgFshEsEyCmidificationIedJrKsJsBydrofluoricCperfineFinflationAidentifiableLyIcationOsIedJrKsJsBffierFstEnessDyBmmunodeficiencyOtBnartificialCdefinabilityJleKyHiteKlyKnessJiveEmnificationPsJedKrKsDifferenceKtLismLlyCeffabilityHleIyGceableFectiveLlyLnessIualLitiesNyLlyLnessPesFicaciousJyHienciesLyKtLlyCfidelHitiesJyHsEeldHerJsHsEghterJsHingEllGedGingGsFtrateKdKsJingKonMsJorLsEnFiteIlyInessMesIsimalNlyNsHiesIvalJeKsHudeHyErmGariesIyGitiesIyGlyGnessEveExFedGsFingDlameHdHsGingGmabilityJleLnessKyItionMsJoryFtableKsGeHdHrIsHsGingHonJaryJismLtGorIsEectHedHingIonKalMlyKlessKsIveHsFxedGibilityIleJyEictHedIrHingIonKsIveHorHsEorescenceLtFwGingGsEuenceJdJsIingHtIialLlyHzaFxGesCoffensiveLlyLnessFiciousCsignificanceNyMtNlyDufferableLyGiciencyLtMlyGlateJionMsCtensificationJedKrLsKsErfileJdJsIingGlowHuentIveFofficeFstratifiedOsAjackfishEknifingBellifiedIsEyfishJesCwelfishDfishBiffEiesEsEyBollificationNsBustifiabilityJleKyHcationNsKoryHedIrJsIsAkaffeeklatchMesKschNesEiyehDirFsCrstificationBeffiyehCrfuffleJsBickoffHsCllifishJesCngfishIerKsCssoffHsBnifingCockoffIsAlactoflavinLsCdyfingerKsCndfillIsCpidifiedJsCyoffGsBeafierGstFnessGgElessGtHedHingHsBiftoffHsConfishCquefiableHedIrIsBoafingCgoffGsBuffEaFsEedEingEsCmpfishCngfishIesAmaffickHedHingHsDiaFsEosiGoCgnifiableHcIationNsIenceKtLlyIoHedIrJsIsCleficHenceJtCstiffHsCyfliesFowerJsFyBegaflopsCllifluenceKtIousLlyLnessCtafictionLalBicrofiberKsHcheHlmJedJingJsHnanceGloppiesKyCdfieldIerKsDriffHsDwifingCffEedEingEsEyClkfishCnefieldJsDifiedHsFloppiesCsclassifiedDdefineDfieldFleHdHsGingFreHdHsGingFtGsGtedHingDidentificationLedMsBodifiableGcationMsGedHrIsHsCllificationHedIrIsCnkfishDofilamentDtgolfierConfishCrbificDtificationHedIsCthproofingCuflonHsBudfishElapHsGtHsFowHsCffEedEinGgGsEleGdGrHsGsFingEsCltifidGlorousCmmificationHedIsCnificenceJtKlyBystificationHedIsAnaffEerFstCrcotraffickingBeedlefishCwsflashJesBiffEyCgrifiedIsCtrificationHedIsEoparaffinBonconfidentialHlictingDeffectiveDfictionKalFlamentousGterableElammableFexibleFoweringFuctuatingFyingEulfillmentDinflammableLtoryItionaryHectedDofficialLlyDprofitJableJsDrefillableGlectingDscientificEignificanceNtEpecificDunifiedCtifiableGcationMsGedHrIsHsBullificationHdianHedIrIsCmbfishAoafishGlyGnessCrfishBbjectificationPsJedKsBffDalDbeatHsDcutsDedEndGedHrIsGingGsFseHlessHsGiveJlyJnessJsErFedGrFingIsForFsFtoriesIyDhandHedJlyJnessDiceGholderMsGrHsGsFialIdomIeseLsIismIlyIsHntJsHryHteJdJsIingJonLsIorKsGnalGousJlyJnessEngGsEshGlyGnessDkeyDlineEoadHedHingHsDprintIsDsEcreenEetGsGtingEhootIsGreHingEideHsFteEpringEtageIsDtrackBilfieldIsBlefinBrificeHsGialElammeBssificHationGedHsButfieldIerKsIsFghtIingIsFtGsGtedIrJsHingElankIedIingIsGtterFowHsBverconfidenceMtEdiversificationEfillIedIingIsGshingFlewGiesHghtKsGowIedIingInIsGyHingEinflateLdIuentialEqualifiedErefineKdKmentOsEsimplificationSsMedNsFpecificMationLedMsFtaffJedGuffJedJingJsApacificHallyItionJoryHismGedHrIsHsGsmHtIicIsCddlefishCnfishCraffinIicDflecheDrotfishCsqueflowerMsDsifloraceousFonflowerNsCthfinderKsCyoffGsBerfidiesHousKlyGyDsiflageEonificationPsJedKrKsCtrificationNsHedIsBhotofinishingGlashKesHoodKsHuorographyBiaffeGsCffleFingCgfishCkestaffJsCnfishDnatifidBlaintiffJsDtyfishDyoffHsBontiffHsGicalKlyKsJteLdLsKingLonNsKorCrtfireCstfixHesCuffeGsBreamplifierDdefineJdIingDfigurationNsLveIeJdJmentJsIingFxGedHsGingElightDnotificationDscientificDttificationIedJsCizefightKerMsKingKsCofferHedHingHsEicienciesKyJtKlyKsFleHdHsGingFtGabilityIleJyGedHerJedJingJsHroleLsGingGlessGsEligacyIteKlyKsFuentDlificIaciesKyJllyInessDofingBuffEballIsEedFrGsGyEierGstFnGessGgGsEsEyCrificationJorLyGedHrIsHsCtrefiedIsAquadrifidDffFedGrFingFsDlificationNsHedIrJsIsDntifiableIcationIedJrKsJsDrterfinalMsHstaffCickfireDffFsDnquefidArabbitfishCffEiaFnateGoseJsFshHlyHnessEleGdGsHiaFingCgamuffinKsCmificationMsGedHsCngefinderLsCrefiableGedHsCtafiaHsDfinkDifiableGcationMsGedHrIsHsCuwolfiaJsBeaffirmIationNsIedIingIsForestationCbuffGedGingGsCclassificationKedLsDonfigurableLtionPsKeLdLsKingHrmJationOsJedJingJsDtifiableHcationNsHedIrJsIsCdefineIdIsHingItionMsDfinFshCefingCffedEingDightEleGdGsFingFlGableGedGingGsFmFterEnanceJdJsIingFeGdGmentKsGrHiesHsHyGsHtFingIsGshIedJrKsJsIingEreEtFsFtedGingEveExDlEateHdHsGingHonJaryJsEectHanceLsHedHingIonKalKsIveKlyKnessJitiesLyHorJsHsFxGesGiveJlyJnessNesJsIitiesKyGlyGologistKyEoatHedHingHsFwGerEuentFxGedHsGingDortifiedKsCificationLsIoryFedGsDnflameHteJdJsIingJonCmodificationCnotificationCproofingCshuffleJdJsIingDtaffHedHingHsEuffCtrofireJdJsIingHtIsItedJingGlexJionMsCunificationHedIsCverificationDivificationIedJsBibbonfishDoflavinCffEedEingEleGdGsFingEraffEsDleFdFmanGenFrGsGyFsEingCgidifiedJsCpoffGsBockfishCofieFngElessCsefishBuffEedEianHismKsHlyHsFngEleGdGrGsFingFyEsDiyaaCnoffGsCstproofingAsacrificeJdJrJsIialLlyJngCfflowerJsEronHsCilfishIesClsifiesCnctificationIedJrJsDdfliesGyCponifiableIcationOsIedJsErificCtisfiableHedIsCwfishEliesFyBcaffoldIingIsDrfingEificationKorHedIsCientificKallyClaffGedGingGsCoffFedGrHsFingFlawIsFsCruffGierIstHlyHnessGsGyCuffFedFingFleHdHrHsGingFsDrfinessBeafloorIsClfieGsFshHlyHnessElessIlyInessDloffHsCmifinalJistMsJsFluidEofficialCndoffHsCriffedBgraffitiIoBheatfishJesDllfireHshJesJingDriffHsCipfitterCopfitterKsIingDwoffHsCroffCuffleHboardMsHdHrIsHsGingDtoffHsBignificanceMsLyKtLlyJtionNsLveIsHedIrIsClverfishKesCmplificationOsIedJrJsCssifiedBkiffFleHsFsDnflintJsBluffBnaffleHdHsGingDilfishDrfingCiffFedGrHsFierHstGngFleHdHsGingFsFyCowfieldJsFlakeJsCuffFboxIesFedGrHsFingFleHdHrHsGingGyFsFyBoffitClemnifiedKsDidificationIedJsEfidianFluctionCporificJallyJsCuffleHsDndproofingBpaceflightLsDdefishCearfishJedKrKsJingDcifiableHcIallyJtionNsIityIsHedIrJsIsDechifiedKsCiffFedFierHstGlyGngFsFyDtfireIsCliffGsCoilfiveDofingBquiffierIstGyBtaffFedGrHsFingFmanFroomFsDgflationDndoffIishLnessPesIsDrfishIesFlowerKsCeamfitterLsJingCiffFedGnHedIrJsHingHsGrGstFingGshFlyFnessFsEleGdGsFingIlyIsConefishGliesHyDpoffCrafingEtificationIedJsEwflowerLsDoganoffCuffFedGrFierHstGlyGnessHgIsFsFyDltificationIedJrJsDpefiedIrIsBubclassificationDfieldEloorIingDofficerCckerfishCdorificCfferGableJyHnceGedHrIsGingJsGsEiceHdHsGiencyJtKlyHngFxGationGedHsGingHonElateEocateJdJsIingLlyJonEraganJsHeIsItteLsHismJtKsFuticoseEumigateFseHdHsGingHonHveClfideHsFteCnfishHesElowerJsCperficialLityLlyLnessJesHneHxGluidJtiesKyIousLlyLnessCrefireDficialJlyFngDgeonfishBwellfishCordfishJesByllabificationJedKsCnchroflashMesAtaffetaEiesErailIsEyDiaCkeoffHsCriffGsBefillinClefilmCnebrificCraflopsDrificIallyHedIsCstifiedIrJsIsCtrafluoroethyleneBhreadfinJsCunderflashesBiffEedEinGgGsEsCghtfistedHttingClefishCpstaffIsBoadfishFlaxIesCffEeeGsEsCpflightCrporificBrafficHatorLsHkedJrKsIingHsDnsfigurationKeLdLsKingHniteHxIedJsIingJonFmogrificationMedNsFpacificCiffidHsEidEleGdGrHsGsFingIlyDggerfishCuffleHsDnkfishBubuliflorousCffCrfingDnoffHsBwinflowerKsBypificationGedHrHsAuglificationGedHsBltraficheHlterBnaffectedKlyKnessOesFiliatedFordableCbefittingCcertifiedDlassifiableKedDonfinedHrmedCdefiledGnableHedErfloorIwFinflatedFsheriffGtaffedDifferentiatedEgnifiedCfalsifiableDilialFledFteredEnishedEredEtFlyFnessFsFtedGingJlyExFedGsFingDlaggingKlyFppabilityJleKyFtteringMlyFvoredEedgedFshlyEinchingLlyDortifiedDulfillableJedJingCidentifiableKedDfiableFcGationFedGrGsFlarElorousDnflectedGuencedJtialCjustifiableMyJedCmagnifiedDodifiableIedDuffleCoffendedIingHsiveLlyGredFicialKlyCprofitabilitiesOyKleLyDurifiedCqualifiedLlyFntifiableKedCratifiedDefinedFlectedJingKveDuffledCsatisfiableJedDcientificMallyDelfishJlyJnessDpecificJedCverifiableIedBrnfieldAvaporificBerbifiedIsDifiabilityIleJyGcationMsGedHrIsHsDsificationHedIrJsIsBiewfinderKsClificationGedHrHsCnificatorCtrifiableHcationHedIsCvificationMsGedHrHsBouchsafingAwaffleGdGrHsGsFingCifishDtstaffCllflowerKsCterproofingBeakfishIesDtherproofingBharfingerCiffFedGtFingFleHrHtreeLsFsDtefishJesGliesHyBildfireIsFlowerKsCndflowerKsEsurfingBolffishEingFshHlyCodruffIsDfingCrkflowIsBreckfishAyuppificationHedIsAzaffer";
+const LIG_REAL = "AaBbCilityCleDyBceDdDsCheCingCreBeriesBgeDdDsCgerCingConBilDedDingDsCrDsBlCkaliGesCoesBmCenBnCalCdCeCgelCsCtDeDsBrchEerCeDsCguedFsCightCmDedDingDsBsChDedEsDierFstEngDyCkDsBtCeCtestBuntEsCxBwCedCingBxCedDsCingCseedGsAbBackCleEdErFsEsDingDlEsCrCtDtleBeCatEsDutiesCeCllCtDsDtingBiCdCllCnCoCsBlackCindCoodDwEyCueEdErEstDingBoarCneCoCtCwCxDesBrieCownBuCllCngCsDhCtterGiesGyAcBaClDcicDoricCmpCnDdleEyDtCrniesCshCtDchFyDeDionGsCveBeaseCntBhaDferEfCiBitDiesDyBkBlariesDssierCingCoseBoCalCckCdCifDnEedEingEsCleDorCmDerCnDationDeEdDingDnedFstEingDsDtraCrnCwBrayCossBsBuCckooCedCingCltCtsDtleAdBailyCmselCndiesCvitFsCyBeCalCedDrCismClDeCneDtCrCvilBiCedDsCluentCngCsDarmBoCgCingCllarCngCsCwnBragonCumBuelEsCngAeBaCrBdCgeEdEsDingDyCsBlCandCdDerFsCsCuviumBnCdDedDingDsCgCsBrBsCtBtCaCchEerBxCesCileAfaCllDsiesCngCultBennelCrBiberCleCnCreCstBlatCuDngBoamCrDeDmDtiesCurCxBrogBthAgBadCllCngCrCsBentriesDuBlobeDriedGsBoCatCerEsCldCoDseBrainCeenFyCinEsBsBuitarCnAhaCgCndEedGnessDgerGsEingCwCyBeadCllBighBogCoCrseFyCuseBuedCngCshBydroCperAiBceDdDsCingBdCsBfBnCchEedFsEingCnCsDulateHionCtDerBtCchEesCsBxAjackBelliedGsEyCwDelAkaBefCyBingAlaCdeEdEsDingDyCmentGedGsCndCrCteCwDsBeaCdCtBineDgEsConBlBmBoCadEedEingEsCgoEsCseCwerFsBsBumpCngCxDesAmaCleCnCyBegaCtaBiCcroCdClkCneDiCsledDtEsBolliesCnkDoConBuCdCleEsDtiCmmiesCnDgCsAnBanceBeCedleCssEesDtCwsBickingBoCnDeCseEsBumbAoBarCtDsBfBilBldCeBnBozyBpCsBrCaDlElyDtionCdCtDsBsBunceFsCrDsCtDedErDingDsBverBwCedCingCnApacierCddleCnCrDaDrotCssionCthBerBhotoBiCeCgCingCleDingCnBlatyBortCstBrettiedHsCintFsDzeCoDleFsBunDgDsCsAquaDrterCickArBabbitCffCgeEsCilEsCleEsCmDsCngeCreCshElyEnessCtDaCyDsBeCarmFedFingFsCbusCconDtiCdDeCedCfDightChouseHsCinClightCplaceHsDroofHedHingHsCsDcreenDideGsCtroDsDtedEingCworkGsBibbonCfeCghtFedFingFsCleEdEsDingCngEsBmCsBockCoDmCseBsBueDdDsCingCleEdErEsDingCngAsBailCndEyCwBcCarCreenBeaCmiEnalCtDsDtingBhCedDllDrDsCierEstDpCootFsDpDreEingCyBideEsClverCteBkiDesDnDsBnailCowBoCftClidiCtCuBpaceDdeCearDciesCiedErDtCoilCringBtCagEeFsDngDrCeamCiesDngConeCratiEwCungDpeBubCckerCerCnCperCreDgeonBwellCordByllabicationCnchroAtBaCbleBedCstierCtraBhreadCunderBiCedCghtCleCnDgDsBoCadCpDsBrackFedGrHsFingDnsCiedErFsEsDggerCueEsDnkBsBwinAuBltraBmpDedDingDsBnderCiBrnBseDdDrEsDsCherCingBtterFedFingFsAverierBiewAwaferFsCleEdEsDingDlEowerBeakBhileDteFyBildCndBolfCoCrkBreckAxAyBuppiesAz";
+/* ---------- "nancially" for "financially": joined letters that have vanished from the text itself ---------- */
+let ligTable;
+function ligs(){
+  if (ligTable) return ligTable;
+  const unpack = s => { let prev = ""; return (s.match(/[A-Z][a-z]*/g) || []).map(x => prev = prev.slice(0, x.charCodeAt(0) - 65) + x.slice(1)); };
+  const words = unpack(LIG_WORDS), real = new Set(unpack(LIG_REAL)), whole = new Set(words), lost = new Map(), split = new Map();
+  // which single word could each damaged spelling have been? two possible answers: the more everyday one, else leave it
+  const usual = new Set(COMMON);
+  const put = (map, key, w) => { const old = map.get(key);
+    if (old === undefined) map.set(key, w);
+    else if (old !== w) map.set(key, usual.has(w) ? (usual.has(old) ? "" : w) : usual.has(old) ? old : ""); };
+  for (const w of words) for (const j of ["ffi","ffl","ff","fi","fl"])
+    for (let k = w.indexOf(j); k >= 0; k = w.indexOf(j, k+1)) {
+      const a = w.slice(0,k), b = w.slice(k + j.length);
+      if ((j === "ff" && /^(i|l)/.test(b)) || (/^f/.test(j) && a.endsWith("f"))) continue;    // part of a longer joined shape
+      if (a+b) put(lost, a+b, w);
+      if (a && b && (w.length >= 7 || !(real.has(a) && real.has(b)))) put(split, a + " " + b, w);
+    }
+  return ligTable = {lost, split, real, whole};
+}
+function restorer(texts){
+  const {lost, split, real, whole} = ligs();
+  const fixable = w => w.length > 1 && !real.has(w) && !whole.has(w) && lost.get(w);
+  // how badly is this book hit? short fragments are only touched when longer words prove the fault
+  const proof = new Set();
+  for (const t of texts) for (const w of t.match(/(?<![\p{L}'’-])\p{Ll}{4,}(?![\p{L}'’-])/gu) || []) if (fixable(w)) proof.add(w);
+  const sick = proof.size >= 3;
+  return t => {
+    // a gap in the middle: "di cult"
+    t = t.replace(/(?<![\p{L}'’-])(\p{L}+) (?=(\p{Ll}+)(?![\p{L}'’-]))/gu, (m, a, b) => {
+      const w = split.get(a.toLowerCase() + " " + b);
+      return w && (sick || w.length > 6) && (!(real.has(a.toLowerCase()) && real.has(b)) || sick) && !(whole.has(a.toLowerCase()) || whole.has(b)) ? "\u0001" + a + "\u0002" : m;
+    }).replace(/\u0001(\p{L}+)\u0002(\p{Ll}+)/gu, (m, a, b) => {
+      const w = split.get(a.toLowerCase() + " " + b); return /^\p{Lu}/u.test(a) ? w[0].toUpperCase() + w.slice(1) : w;
+    });
+    // letters gone from the start, middle or end: "nancially"
+    return t.replace(/(?<![\p{L}\p{N}'’-])\p{L}\p{Ll}*(?![\p{L}\p{N}])/gu, (w, at) => {
+      const cap = /^\p{Lu}/u.test(w);             // a capital is only touched where a sentence opens: elsewhere it is a name
+      if (cap && !(sick && w.length >= 4 && /(^|[.!?…]["”'’]?\s+)["“‘]?$/.test(t.slice(Math.max(0, at-6), at)))) return w;
+      const full = (sick && !cap && ({o:"off", rm:"firm"})[w]) || fixable(w.toLowerCase());
+      return !full || !(sick || w.length >= 6) ? w : cap ? full[0].toUpperCase() + full.slice(1) : full;
+    });
+  };
+}
 
 /* ---------- pictures inside a book: shown in place, never read aloud ---------- */
 async function picture(source){              // shrink to a light JPEG; tiny ornaments are skipped
@@ -632,11 +774,15 @@ async function picture(source){              // shrink to a light JPEG; tiny orn
 }
 /* Walks a page in reading order. Each paragraph remembers the pictures just before it (imgs)
    and any inside it (after), so pictures never change the sentences that are read. */
+/* footnote numbers are dropped; "19th" and the like keep their letters */
+function dropNotes(doc){
+  for (const e of doc.querySelectorAll("sup")) if (!/^(st|nd|rd|th)$/i.test(e.textContent.trim())) e.remove();
+}
 function collector(chapters, firstName){
   const BLOCK = "p,h1,h2,h3,h4,h5,h6,li,blockquote,div,pre,td,dt,dd,figcaption";
   let buf = "", block = null, before = [], inside = [];
   const flush = () => {
-    const t = clean(buf); buf = ""; if (!t) { before.push(...inside.splice(0)); return; }
+    let t = clean(buf); buf = ""; if (PROGRESS.test(t)) t = ""; if (!t) { before.push(...inside.splice(0)); return; }
     if (!chapters.length) chapters.push({name:firstName, paras:[]});
     chapters.at(-1).paras.push({t, imgs:before.splice(0), after:inside.splice(0)});
   };
@@ -651,6 +797,10 @@ function collector(chapters, firstName){
         const b = n.parentElement.closest(BLOCK);
         if (b !== block) { flush(); block = b; }
         buf += n.data;
+      } else if (/^(img|image)$/i.test(n.localName) && /^["“‘']?\p{L}$/u.test(n.getAttribute("alt") || "")) {
+        const b = n.parentElement.closest(BLOCK);                 // a decorated first letter drawn as a picture
+        if (b !== block) { flush(); block = b; }
+        buf += n.getAttribute("alt");
       } else if (/^(img|image)$/i.test(n.localName)) {
         if (n.parentElement.closest(BLOCK) !== block) { flush(); block = null; }
         const pic = await load(n.getAttribute("src") || n.getAttribute("xlink:href") || n.getAttribute("href"));
@@ -731,11 +881,13 @@ async function pdfCover(pdfjs, doc){          // first of pages 1-3 with a pictu
 async function readPDF(data){
   const pdfjs = await import(PDFJS + "pdf.min.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.mjs";
-  const doc = await pdfjs.getDocument({data}).promise;
+  const lib = PDFJS.replace("legacy/build/", ""), shapes = new Map();
+  const doc = await pdfjs.getDocument({data, fontExtraProperties:true, cMapUrl:lib + "cmaps/", cMapPacked:true, standardFontDataUrl:lib + "standard_fonts/"}).promise;
   const pages = [], pictures = [];
   for (let n = 1; n <= doc.numPages; n++) {
     status(`Reading page ${n} of ${doc.numPages}…`);
     const page = await doc.getPage(n), {items} = await page.getTextContent();
+    try { await lostShapes(pdfjs.OPS, page, items, shapes); } catch (e) { console.warn("Letters not checked on page", n, e); }
     const lines = []; let cur = null;
     for (const it of items) {
       if (!it.str) continue;
@@ -752,18 +904,32 @@ async function readPDF(data){
   const norm = t => clean(t).replace(/\d+/g,"#");
   const seen = {};
   for (const p of pages) for (const l of new Set([p[0], p.at(-1)])) if (l) seen[norm(l.t)] = (seen[norm(l.t)]||0) + 1;
-  const isJunk = (l,k,p) => (k === 0 || k === p.length-1) &&
-      (/^\s*(\d+|[ivxl]+)\s*$/i.test(l.t) || (pages.length > 4 && seen[norm(l.t)] > pages.length * .3));
+  const isJunk = (l,k,p) => PROGRESS.test(l.t) || ((k === 0 || k === p.length-1) &&
+      (/^\s*(\d+|[ivxl]+)\s*$/i.test(l.t) || (pages.length > 4 && seen[norm(l.t)] > pages.length * .3)));
+  const heights = pages.flat().map(l => l.h).sort((a,b) => a - b), body = heights[heights.length >> 1] || 10;
 
   const paras = []; let text = "", start = 1, top = 0;
   const flush = () => { if (text) paras.push({pg:start, y:top, t:text}); text = ""; };
   pages.forEach((page, p) => {
     const lines = page.filter((l,k) => !isJunk(l,k,page));
+    // a large first letter set apart from its word is put back onto it
+    for (let k = 0; k < lines.length; k++) {
+      const cap = lines[k].t.trim();
+      if (!/^["“‘']?\p{Lu}$/u.test(cap) || lines[k].h < body * 1.6) continue;
+      const near = [lines[k+1], lines[k-1]].concat(lines).find(l => l && l !== lines[k] && l.h < body * 1.3 &&
+        l.x > lines[k].x && l.y >= lines[k].y - body && l.y <= lines[k].y + lines[k].h * 1.2);
+      if (!near) continue;
+      const rest = near.t.trim(), own = /^["“‘']?[AI]$/.test(cap) && /^(long|few|man|woman|new|great|day|the|was|had|have|am|saw|little|good|small|young|single|certain|year|time)\b/.test(rest);
+      near.t = cap + (own ? " " : "") + rest; near.x = lines[k].x;
+      for (const l of lines) if (l !== near && l !== lines[k] && l.y < near.y && l.y >= lines[k].y - body && l.x > lines[k].x) l.wrap = true;
+      lines.splice(k--, 1);
+    }
     lines.forEach((l,k) => {
       const prev = lines[k-1], t = l.t.trim();
-      if (prev && (prev.y - l.y > l.h * 1.9 || prev.y < l.y || l.x - prev.x > l.h * .9)) flush();
+      if (prev && !l.wrap && (prev.y - l.y > l.h * 1.9 || prev.y < l.y || l.x - prev.x > l.h * .9)) flush();
       if (!text) { start = p+1; top = l.y; }
-      text = /\p{L}-$/u.test(text) && /^\p{Ll}/u.test(t) ? text.slice(0,-1) + t : (text ? text + " " : "") + t;
+      const cut = /\u00ad$/.test(text) || (/\p{L}[-‐]$/u.test(text) && /^\p{Ll}/u.test(t));    // a word broken across two lines
+      text = cut ? text.slice(0,-1) + t : (text ? text + " " : "") + t;
     });
     if (/[.!?…"”']$/.test(text)) flush();
   });
@@ -836,7 +1002,7 @@ async function readEPUB(data){
     const item = items[ref.getAttribute("idref")]; if (!item) continue;
     const {path} = resolve(item.href, base);
     const doc = await xml(path, "text/html"); if (!doc) continue;
-    doc.querySelectorAll("script,style,nav,sup").forEach(e => e.remove());
+    doc.querySelectorAll("script,style,nav").forEach(e => e.remove()); dropNotes(doc);
     doc.querySelectorAll("br").forEach(e => e.replaceWith(" "));
     // drop invisible markers where the contents list says a chapter starts
     const here = toc.filter(t => t.path === path);
@@ -916,6 +1082,7 @@ function mainText(md){                 // keep the longest run of real paragraph
   return best.slice(Math.max(0, first), last + 1);
 }
 async function loadText(title, list){
+  const fix = mender(list); title = fix(title); list = list.map(fix);
   const source = [{name:title, paras:list.map(t => ({t}))}];
   if (await toEnglish(source)) { title = source[0].name; list = source[0].paras.map(p => p.t); }
   const paras = [];
@@ -1036,7 +1203,7 @@ async function readDOCX(data){
     {src:"https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js", onload:res, onerror:() => rej(new Error("Check your internet connection."))})));
   const {value} = await mammoth.convertToHtml({arrayBuffer:data});
   const doc = new DOMParser().parseFromString(value, "text/html");
-  doc.querySelectorAll('sup, li[id^="footnote-"], li[id^="endnote-"]').forEach(e => e.remove());
+  doc.querySelectorAll('li[id^="footnote-"], li[id^="endnote-"]').forEach(e => e.remove()); dropNotes(doc);
   doc.querySelectorAll("br").forEach(e => e.replaceWith(" "));
   const chapters = [{name:"Document", paras:[]}], reader = collector(chapters, "Document");
   await reader.walk(doc.body, async src => src?.startsWith("data:") ? picture(await (await fetch(src)).blob()) : null);
@@ -1142,6 +1309,8 @@ async function readBook(file){
     if (!["pdf","epub","docx"].includes(ext)) return status("Please choose a .pdf, .epub or Word (.docx) file. Save an old .doc file as .docx first.");
     status("Opening…");
     const data = await (ext === "pdf" ? readPDF : ext === "epub" ? readEPUB : readDOCX)(await file.arrayBuffer());
+    const fix = mender(data.chapters.flatMap(c => c.paras.map(p => p.t)));
+    for (const c of data.chapters) { c.name = fix(c.name); for (const p of c.paras) p.t = fix(p.t).replace(/[\uf000-\uf8ff]+/g, " "); }
     let problem = "";
     try { if (await toEnglish(data.chapters) && data.estimated) data.pages = paginate(data.chapters); }
     catch (e) { console.error(e); problem = e.message; }
@@ -1164,6 +1333,10 @@ async function readBook(file){
 }
 
 function show(b){
+  try {
+    const fix = restorer(b.chapters.flatMap(c => c.paras.map(p => p.s.join(" "))));
+    for (const c of b.chapters) for (const p of c.paras) p.s = p.s.map(fix);
+  } catch (e) { console.warn("Letters not restored", e); }
   book = b; shownPage = 0; store.set("at:" + b.key, Date.now()); $("side").hidden = $("pgprev").hidden = $("pgnext").hidden = false; loadNotes(); setFont();
   $("panel").hidden = $("menu").hidden = true; $("q").value = ""; showInfo();
   total = 0; paraTotal = 0;
@@ -1399,10 +1572,10 @@ function utter(text){
   return u;
 }
 function queue(n, token){
-  const parts = chunks(sents[n]);
+  const parts = PROGRESS.test(sents[n]) ? [","] : chunks(sents[n]);
   let from = 0;
   parts.forEach((text,k) => {
-    const u = utter(text), off = sents[n].indexOf(text, from); from = off + text.length;
+    const off = sents[n].indexOf(text, from), u = utter(spoken(text)); from = off + text.length;
     const flip = at => {                    // turn when the voice reaches the words on the next page
       if (token !== run || n !== i) return;
       const el = spans[n]?.findLast(x => +x.dataset.a <= at); if (el) turnTo(el.closest(".sheet"));
