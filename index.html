@@ -542,7 +542,8 @@ body.tg.live.dark[data-paper]:not(.glass) :is(#text,.leaf) p.para span[data-n].o
 </div>
 <dialog id="styles" aria-label="Choose a bookmark"><b>Choose your bookmark</b><div id="stylegrid"></div></dialog>
 <script>try { const k = JSON.parse(localStorage.getItem("coverArt")), l = JSON.parse(localStorage.getItem("coverLast") || "null"), el = document.getElementById("closed");
-if (k?.out?.art) { for (const n of ["art","mat","mask","hue","metal","foil"]) if (k.out[n]) el.style.setProperty("--" + n, k.out[n]);
+if (k?.out?.art) { if (l?.[3]) el.dataset.binding = l[3];
+  for (const n of ["art","mat","mask","hue","metal","foil"]) if (k.out[n]) el.style.setProperty("--" + n, k.out[n]);
   if (l) { el.querySelector("h2").textContent = l[0]; el.querySelector("h2").classList.toggle("long", l[0].length > 12); el.style.setProperty("--titleface", l[1]); el.querySelector(".author").textContent = l[2] || ""; }
   el.classList.add("dressed"); document.documentElement.classList.add("ready"); } } catch {}</script>
 <script>
@@ -1350,6 +1351,7 @@ function chosenVoice(){
 function fillVoices(){          // one voice only, chosen for the device
   const v = chosenVoice();
   $("vname").replaceChildren(v ? new Option(v.name.replace(/ - English.*| \(English.*/,""), v.name) : new Option("Device voice", ""));
+  window.neural?.options();                  // iPhone: Heart and Nicole beside it
 }
 function chunks(s){               // short pieces: some online voices stall on long ones
   const out = [];
@@ -1400,22 +1402,23 @@ function queue(n, token){
 }
 function fill(token){ while (queuedTo < Math.min(i+2, sents.length-1)) queue(++queuedTo, token); }
 function speak(token){
+  if (window.neural?.on()) return neural.start(token);
   const go = () => {
     if (token !== run || !playing) return;
     queuedTo = i-1; lastEvent = Date.now(); idle = 0; status(""); fill(token);
   };
   isIOS ? go() : setTimeout(go, 80);       // iPhone must start inside the tap; Chrome on Mac needs a short pause
 }
-function halt(){ run++; live = []; synth.cancel(); }
+function halt(){ run++; live = []; synth.cancel(); window.neural?.halt(); }
 function restart(){ halt(); if (playing) speak(run); }
 let lock;
 const awake = () => navigator.wakeLock?.request("screen").then(l => lock = l).catch(() => {});
 function play(){ if (!book) return $("file").click(); if (!window.speechSynthesis) return status("This browser cannot read aloud. Open the app in Chrome or Safari."); playing = true; glow(); awake(); $("play").textContent = "⏸ Pause";
-  restart(); }
+  window.neural?.unlock(); restart(); }
 function stop(){ lock?.release().catch(() => {}); playing = false; glow(); halt(); $("play").textContent = "▶ Play"; status(""); }
 function jump(n){ if (!book || n < 0 || n >= sents.length) return; halt(); mark(n); if (playing) speak(run); }
 setInterval(() => {                         // restart if the browser silently stalls
-  if (!playing || document.hidden) return;
+  if (!playing || document.hidden || window.neural?.on()) return;
   idle = synth.speaking || synth.pending ? 0 : idle + 1;
   if (idle >= 3 || Date.now() - lastEvent > 30000) { idle = 0; lastEvent = Date.now(); restart(); }
 }, 1000);
@@ -3034,6 +3037,300 @@ wall();
 
 
 </script>
+<script>
+/* ---------- natural voices, iPhone only: Kokoro's Heart and Nicole, spoken on the phone itself ----------
+   The voice pack is fetched once, kept by the browser for this app, and can be deleted here at any time.
+   A second thread makes the speech, several sentences ahead of the one being read. */
+window.neural = (() => {
+if (!isIOS) return null;                                  // computers and Android never see any of this
+const STORE = "rtm-voice", HF = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/";
+const CDN = "https://cdn.jsdelivr.net/npm/", ORT = CDN + "onnxruntime-web@1.22.0/dist/", VOX = CDN + "kokoro-js@1.2.1/voices/";
+const FILES = {model:HF + "onnx/model_quantized.onnx", ort:ORT + "ort.wasm.bundle.min.mjs", wasm:ORT + "ort-wasm-simd-threaded.wasm", glue:ORT + "ort-wasm-simd-threaded.mjs",
+  phon:CDN + "phonemizer@1.2.1/dist/phonemizer.js", heart:VOX + "af_heart.bin", nicole:VOX + "af_nicole.bin"};
+const SIZE = {model:92361116, ort:48273, wasm:11210254, glue:20856, phon:1322380, heart:522240, nicole:522240};   // bytes, for the bar and the check
+const TOTAL = Object.values(SIZE).reduce((a,b) => a+b), MB = n => Math.round(n / 1048576);
+const NAMES = {heart:"Heart", nicole:"Nicole"}, RATE = 24000, AHEAD = 600, KEEP = 720;  // seconds of speech made ahead / held (16-bit: about 29 MB for ten minutes)
+
+/* ---- the speaking thread ---- */
+function thread(){
+  let session, phonemize, ort, cache, FILES; const voices = {};
+  const VOCAB = {};
+  [..."$;:,.!?"].forEach((c,k) => VOCAB[c] = k);
+  Object.assign(VOCAB, {"—":9,"…":10,'"':11,"(":12,")":13,"“":14,"”":15," ":16,"\u0303":17,"ʣ":18,"ʥ":19,"ʦ":20,"ʨ":21,"ᵝ":22,"ꭧ":23,
+    A:24,I:25,O:31,Q:33,S:35,T:36,W:39,Y:41,"ᵊ":42,a:43,b:44,c:45,d:46,e:47,f:48,h:50,i:51,j:52,k:53,l:54,m:55,n:56,o:57,p:58,q:59,r:60,s:61,t:62,u:63,v:64,w:65,x:66,y:67,z:68,
+    "ɑ":69,"ɐ":70,"ɒ":71,"æ":72,"β":75,"ɔ":76,"ɕ":77,"ç":78,"ɖ":80,"ð":81,"ʤ":82,"ə":83,"ɚ":85,"ɛ":86,"ɜ":87,"ɟ":90,"ɡ":92,"ɥ":99,"ɨ":101,"ɪ":102,"ʝ":103,"ɯ":110,"ɰ":111,"ŋ":112,"ɳ":113,"ɲ":114,"ɴ":115,"ø":116,
+    "ɸ":118,"θ":119,"œ":120,"ɹ":123,"ɾ":125,"ɻ":126,"ʁ":128,"ɽ":129,"ʂ":130,"ʃ":131,"ʈ":132,"ʧ":133,"ʊ":135,"ʋ":136,"ʌ":138,"ɣ":139,"ɤ":140,"χ":142,"ʎ":143,"ʒ":147,"ʔ":148,"ˈ":156,"ˌ":157,"ː":158,"ʰ":162,"ʲ":164,"↓":169,"→":171,"↗":172,"↘":173,"ᵻ":177});
+  const year = y => { const a = y.slice(0,2), b = +y.slice(2); return +y < 1100 || +y % 1000 < 10 ? y : !b ? a + " hundred" : b < 10 ? a + " oh " + b : a + " " + y.slice(2); };
+  const tidy = t => t.replace(/[‘’]/g,"'").replace(/[«»]/g,'"').replace(/[“”]/g,'"').replace(/\s+/g," ")
+    .replace(/\bDr\.(?= [A-Z])/g,"Doctor").replace(/\bMr\./g,"Mister").replace(/\bMrs\./g,"Mrs").replace(/\bMs\./g,"Miss")
+    .replace(/(?<=\d),(?=\d)/g,"").replace(/₹\s?([\d.]+)( (lakh|crore|thousand|million|billion))?/g,(_,n,u) => n + (u || "") + " rupees")
+    .replace(/\$([\d.]+)( (thousand|million|billion))?/g,(_,n,u) => n + (u || "") + " dollars")
+    .replace(/\b(1[1-9]|20)\d\d\b/g, year).replace(/(?<=\d)-(?=\d)/g," to ").trim();
+  async function sounds(text){          // words to sounds, punctuation kept where it was
+    const bits = tidy(text).split(/(\s*[;:,.!?—…"()]+\s*)/);
+    let out = "";
+    for (let k = 0; k < bits.length; k++) out += k % 2 ? bits[k] : bits[k].trim() ? (await phonemize(bits[k], "en-us")).join(" ") : "";
+    return out.replace(/ʲ/g,"j").replace(/r/g,"ɹ").replace(/x/g,"k").replace(/ɬ/g,"l").replace(/(?<=[a-zɹː])(?=hˈʌndɹɪd)/g," ")
+      .replace(/ z(?=[;:,.!?—…" ]|$)/g,"z").replace(/(?<=nˈaɪn)ti(?!ː)/g,"di").trim();
+  }
+  const file = async name => { const r = await cache.match(FILES[name]); if (!r) throw new Error("the voice pack is incomplete"); return r.arrayBuffer(); };
+  // the kept copy is run from memory, so it is told its own web address
+  const code = async name => URL.createObjectURL(new Blob([new TextDecoder().decode(await file(name)).replaceAll("import.meta.url", JSON.stringify(FILES[name]))], {type:"text/javascript"}));
+  async function load(m){
+    FILES = m.files; cache = await caches.open(m.store);
+    ort = await import(await code("ort"));
+    phonemize = (await import(await code("phon"))).phonemize;
+    ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = {mjs:await code("glue")}; ort.env.wasm.wasmBinary = await file("wasm");
+    session = await ort.InferenceSession.create(new Uint8Array(await file("model")), {executionProviders:["wasm"], graphOptimizationLevel:"all", enableMemPattern:false});
+  }
+  async function say({text, voice, speed}){
+    const v = voices[voice] ||= new Float32Array(await file(voice));
+    const ids = [...await sounds(text)].map(c => VOCAB[c]).filter(x => x !== undefined).slice(0, 509);
+    if (!ids.length) return new Float32Array(RATE / 5);
+    const T = ort.Tensor, name = session.inputNames.includes("input_ids") ? "input_ids" : "tokens";
+    const out = await session.run({[name]:new T("int64", BigInt64Array.from([0, ...ids, 0], BigInt), [1, ids.length+2]),
+      style:new T("float32", v.slice(256*ids.length, 256*ids.length+256), [1,256]), speed:new T("float32", [speed], [1])});
+    const pcm = out[session.outputNames[0]].data;      // cut the model's long silences, keep a natural breath
+    let a = 0, b = pcm.length;
+    while (a < b && Math.abs(pcm[a]) < .006) a++;
+    while (b > a && Math.abs(pcm[b-1]) < .006) b--;
+    const rest = /[.!?…]["”')\]]*$/.test(text) ? .26 : /[,;:—]$/.test(text) ? .12 : .03;
+    const clip = new Float32Array(b - a + Math.round(RATE * (.02 + rest / speed)));
+    clip.set(pcm.subarray(a, b), Math.round(RATE * .02));
+    return clip;
+  }
+  let chain = Promise.resolve();
+  const RATE = 24000;
+  onmessage = ({data:m}) => { chain = chain.then(async () => {
+    try {
+      if (m.t === "load") { await load(m); postMessage({t:"ready"}); }
+      else { const t = performance.now(), pcm = await say(m); postMessage({t:"audio", key:m.key, pcm, took:(performance.now() - t) / 1000}, [pcm.buffer]); }
+    } catch (e) { postMessage({t:"error", message:String(e?.message || e)}); }
+  }); };
+}
+
+/* ---- the pack: fetched once, kept, deletable ---- */
+let pick = NAMES[store.get("voice")] ? store.get("voice") : "", installed = false, pulling = null;
+const check = async () => { try { const c = await caches.has(STORE) && await caches.open(STORE);
+  installed = !!c && (await Promise.all(Object.values(FILES).map(u => c.match(u)))).every(Boolean); } catch { installed = false; } options(); paintPanel(); };
+async function download(){
+  if (pulling) return;
+  pulling = new AbortController(); note(""); let done = 0; paintPanel();
+  try {
+    navigator.storage?.persist?.().catch(() => {});
+    const c = await caches.open(STORE);
+    for (const [name,url] of Object.entries(FILES)) {
+      if (await c.match(url)) { done += SIZE[name]; continue; }
+      const r = await fetch(url, {signal:pulling.signal});
+      if (!r.ok) throw new Error("server said " + r.status);
+      const reader = r.body.getReader(), parts = []; let got = 0;
+      for (;;) { const {value, done:end} = await reader.read(); if (end) break; parts.push(value); got += value.length; progress((done + Math.min(got, SIZE[name])) / TOTAL); }
+      if (got < SIZE[name] * .95) throw new Error("the download was cut short");
+      await c.put(url, new Response(new Blob(parts), {headers:{"Content-Type":"application/octet-stream", "Content-Length":got}}));
+      done += SIZE[name];
+    }
+    pulling = null; await check();
+    if (installed) { choose(wanted); note(`${NAMES[pick]} is ready. Close this and press Play.`); }
+  } catch (e) {
+    const cancelled = e.name === "AbortError";
+    pulling = null; await check();
+    note(cancelled ? "Download stopped." : /quota/i.test(e.name + e.message) ? "Not enough free space on this phone for the voice pack." : "The download did not finish (" + e.message + "). Check your internet and try again; finished parts are kept.");
+  }
+}
+async function remove(){
+  close(); if (playing) stop(); unload(); await caches.delete(STORE).catch(() => {});
+  choose(""); installed = false; audio.clear(); await check(); note("Voice pack deleted. The space is free again.");
+}
+
+/* ---- the panel ---- */
+let wanted = "heart";
+document.head.insertAdjacentHTML("beforeend", `<style>
+#voicepack{width:min(340px,92vw);border:1px solid #8886;border-radius:16px;background:var(--card);color:inherit;padding:18px;box-shadow:0 18px 50px #0007;font-size:14px;line-height:1.45}
+#voicepack::backdrop{background:#0006;backdrop-filter:blur(3px)}
+#voicepack h3{margin:0 0 6px;font-size:17px}#voicepack p{margin:6px 0}#voicepack small{color:var(--dim);display:block}
+#voicepack progress{width:100%;height:10px;accent-color:#3b9be8;margin-top:8px}
+#voicepack .vpbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#voicepack .vpbtns button{flex:1}
+#voicepack [hidden]{display:none}
+</style>`);
+document.body.insertAdjacentHTML("beforeend", `<dialog id="voicepack" aria-labelledby="vptitle">
+<h3 id="vptitle">Natural voices</h3>
+<p><b>Heart</b> (warm) and <b>Nicole</b> (soft, close) are spoken by the phone itself. No account, no fee, and no internet once downloaded.</p>
+<p id="vpstate"></p><progress id="vpbar" max="1" value="0" hidden></progress><p id="vpnote" role="status"></p>
+<small>The pack is kept inside this app's storage, not the Files app: Safari does not let a web page read your Downloads folder by itself. Delete it here whenever you like.</small>
+<div class="vpbtns"><button id="vpget">Download</button><button id="vpdel">Delete voice pack</button><button id="vpx">Close</button></div>
+</dialog>`);
+const panel = $("voicepack"), note = t => $("vpnote").textContent = t;
+const progress = f => { $("vpbar").value = f; $("vpstate").textContent = `Downloading… ${MB(f*TOTAL)} of ${MB(TOTAL)} MB`; };
+function paintPanel(){
+  if (!$("vpstate")) return;
+  $("vpbar").hidden = !pulling; $("vpget").hidden = installed; $("vpdel").hidden = !installed;
+  $("vpget").textContent = pulling ? "Stop download" : `Download (${MB(TOTAL)} MB)`;
+  if (!pulling) $("vpstate").textContent = installed ? `Voice pack on this phone: ${MB(TOTAL)} MB.` : `One download of ${MB(TOTAL)} MB. Wi-Fi is best.`;
+}
+const open = () => { note(""); paintPanel(); if (!panel.open) panel.showModal(); }, close = () => panel.open && panel.close();
+$("vpx").onclick = close; panel.onclick = e => { if (e.target === panel) close(); };
+$("vpget").onclick = () => pulling ? pulling.abort() : download();
+$("vpdel").onclick = remove;
+
+/* ---- the choice in the Voice menu ---- */
+function options(){
+  const menu = $("vname");
+  [...menu.options].filter(o => o.value.startsWith("k:")).forEach(o => o.remove());
+  menu.options[0]?.setAttribute("data-own", "");
+  for (const [id,name] of Object.entries(NAMES)) menu.add(new Option(name + (installed ? "" : " ⤓"), "k:" + id));
+  menu.add(new Option("Voice pack…", "k:pack"));
+  menu.value = pick && installed ? "k:" + pick : menu.querySelector("[data-own]")?.value ?? "";
+}
+function choose(id){
+  const was = on(); pick = id; store.set("voice", id); broken = false; options();
+  if (!id) unload();
+  if (playing && (was || on())) { unlock(); restart(); }
+}
+$("vname").onchange = e => {
+  const v = e.target.value; e.target.blur();
+  if (!v.startsWith("k:")) return choose("");
+  const id = v.slice(2);
+  if (NAMES[id]) wanted = id;
+  if (id === "pack" || !installed) { options(); open(); return; }
+  choose(id); unlock();
+};
+
+/* ---- making speech ahead of time ---- */
+let worker = null, ready = false, busy = "", broken = false, pace = 0;      // pace: seconds of work per second of speech
+const audio = new Map();                                                    // text already spoken, kept for replay
+const on = () => !!pick && installed && !broken;
+const speed = () => SPEEDS[$("speed").value];
+const key = text => pick + "|" + speed() + "|" + text;
+const split = (s, n) => { let from = 0; return chunks(s).map(text => { const off = s.indexOf(text, from); from = off + text.length; return {n, text, off}; }); };
+const parts = n => split(sents[n], n);
+const secs = text => audio.has(key(text)) ? audio.get(key(text)).length / RATE : text.length / 14 / speed();
+const mark_ = on => { try { on ? localStorage.setItem("kk-busy", "1") : localStorage.removeItem("kk-busy"); } catch {} };
+addEventListener("pagehide", () => mark_(false));
+function load(){
+  if (worker) return;
+  mark_(true);
+  const url = URL.createObjectURL(new Blob(["(" + thread + ")()"], {type:"text/javascript"}));
+  worker = new Worker(url, {type:"module"});
+  worker.onmessage = ({data:m}) => {
+    if (m.t === "ready") ready = true;
+    else if (m.t === "audio") {
+      mark_(false); audio.set(m.key, Int16Array.from(m.pcm, x => Math.max(-1, Math.min(1, x)) * 32767)); busy = "";
+      const per = m.took / (m.pcm.length / RATE); pace = pace ? pace*.7 + per*.3 : per;
+      trim();
+    } else return fail(m.message);
+    pump(); tick();
+  };
+  worker.onerror = e => fail(e.message + " " + e.lineno + ":" + e.colno);
+  worker.postMessage({t:"load", store:STORE, files:FILES});
+}
+function unload(){ worker?.terminate(); worker = null; ready = false; busy = ""; mark_(false); }
+function fail(message){
+  console.warn("Natural voice:", message); unload(); broken = true;
+  if (playing) stop();
+  status("The natural voice could not run here. Press Play to use the phone's own voice.");
+}
+function trim(){
+  let total = 0; for (const a of audio.values()) total += a.length;
+  for (const [k,a] of audio) { if (total <= KEEP * RATE) break; audio.delete(k); total -= a.length; }
+}
+let line = null;                  // what is being played: {token, n, k, at, queue, waiting, stalls}
+function upcoming(){              // the pieces to be spoken next, nearest first
+  const out = []; let n = line ? line.n : i, k = line ? line.k : 0, time = 0;
+  for (; n < sents.length && time < AHEAD; n++, k = 0)
+    for (const p of parts(n).slice(k)) { out.push(p); time += secs(p.text); }
+  if (time < AHEAD && book.chapters[ch+1])            // and on into the next chapter, so it starts without a wait
+    for (const t of book.chapters[ch+1].paras.flatMap(p => p.s)) {
+      if (time >= AHEAD) break;
+      for (const p of split(t, -1)) { out.push(p); time += secs(p.text); }
+    }
+  return out;
+}
+function pump(){
+  if (!ready || busy || !on() || !book || document.hidden) return;
+  const list = upcoming(), at = list.findIndex(p => !audio.has(key(p.text)));
+  if (!playing) headStart(list.slice(0, at < 0 ? list.length : at));
+  if (at < 0) return;
+  const next = list[at];
+  busy = key(next.text);
+  worker.postMessage({t:"say", key:busy, text:next.text, voice:pick, speed:speed()});
+}
+
+const OURS = /^Natural voice: /;
+function headStart(made){         // how much is ready to play without a single pause
+  const t = Math.floor(made.reduce((t,p) => t + secs(p.text), 0));
+  if (!t || (t < 10) || ($("status").textContent && !OURS.test($("status").textContent) && !/^Ready/.test($("status").textContent))) return;
+  status(`Natural voice: ${t < 60 ? t + " s" : Math.floor(t/60) + " min " + t%60 + " s"} ready ahead`);
+}
+
+/* ---- playing it, joined without gaps ---- */
+let ctx = null, gain = null;
+function unlock(){                // iPhone only lets sound start from a tap, so this is called inside one
+  if (!on()) return;
+  try { navigator.audioSession && (navigator.audioSession.type = "playback"); } catch {}
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); gain = ctx.createGain(); gain.connect(ctx.destination); }
+  if (ctx.state !== "running") ctx.resume().catch(() => {});
+  const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start();
+}
+function halt(){
+  for (const q of line?.queue || []) { q.src.onended = null; try { q.src.stop(); } catch {} }
+  line = null;
+}
+function start(token){
+  halt(); if (!ctx) unlock(); else if (ctx.state !== "running") ctx.resume().catch(() => {});
+  gain.gain.value = $("vol").value / 100;
+  if (OURS.test($("status").textContent)) status("");
+  line = {token, n:i, k:0, at:0, queue:[], waiting:true, stalls:0};
+  load(); tick(); pump();
+}
+function tick(){
+  const l = line;
+  if (!l || !playing || l.token !== run || !book) return;
+  const now = ctx.currentTime;
+  while (l.queue.length && now >= l.queue[0].end) l.queue.shift();
+  const head = l.queue[0];
+  if (head && !head.shown && now >= head.start) {
+    head.shown = true;
+    if (head.n !== i) mark(head.n);
+    for (const el of spans[head.n] || []) {             // turn the page when the voice reaches it
+      const a = +el.dataset.a - head.off;
+      if (a >= 0 && a < head.text.length) setTimeout(() => { if (line === l && i === head.n) turnTo(el.closest(".sheet")); }, a / head.text.length * (head.end - head.start) * 1000);
+    }
+  }
+  if (l.waiting) {                // a phone slower than speech collects a few lines first, so it pauses rarely rather than often
+    let have = 0, all = true;
+    for (const p of upcoming()) { const a = audio.get(key(p.text)); if (!a) { all = false; break; } have += a.length / RATE; }
+    const need = pace > .9 ? (l.stalls ? 14 : 6) : 0;
+    if (have && (have >= need || all)) l.waiting = false;
+    else { if (now - (l.said || 0) > 1) { l.said = now; status(ready ? "Preparing the voice…" : "Waking the voice…"); } return; }
+    status("");
+  }
+  while (l.n < sents.length && l.at - now < 8) {
+    const list = parts(l.n), p = list[l.k], pcm = p && audio.get(key(p.text));
+    if (!pcm) break;
+    const buf = ctx.createBuffer(1, pcm.length, RATE); const wave = buf.getChannelData(0); for (let k = 0; k < pcm.length; k++) wave[k] = pcm[k] / 32767;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(gain);
+    const at = Math.max(l.at, now + .05); src.start(at); src.onended = () => setTimeout(tick, 0);
+    l.at = at + buf.duration; l.queue.push({...p, src, start:at, end:l.at});
+    if (++l.k >= list.length) { l.n++; l.k = 0; }
+  }
+  if (l.queue.length) return;
+  if (l.n < sents.length) { l.waiting = true; l.stalls++; return; }
+  if (ch < book.chapters.length-1) { render(ch+1); restart(); }
+  else { stop(); status("The End. 🎉"); }
+}
+setInterval(() => {
+  if (!on() || !book || document.hidden) return;
+  if (playing) { if (ctx && ctx.state !== "running") ctx.resume().catch(() => {}); tick(); }
+  else load();                    // paused: get the next lines ready
+  pump();
+}, 120);
+
+/* ---- after a crash, do not walk into it again ---- */
+if (localStorage.getItem("kk-busy")) { mark_(false); pick = ""; store.set("voice", ""); setTimeout(() => status("The natural voice closed the app last time, so it is switched off. Choose it again to retry."), 1500); }
+options(); check();
+return {on, start, halt, unlock, options};
+})();
+</script>
 <!-- paper and cover studio -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Cormorant+Garamond:wght@500;700&family=UnifrakturMaguntia&display=swap" media="print" onload="this.media='all'">
 <style>
@@ -3413,12 +3710,191 @@ const rgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
 /* the slow parts (grain of each material, shape of each tooling) are kept, so a new colour or metal only has to be lit */
 const keepFew = (map,key,cap,make) => { let v = map.get(key); if (v) map.delete(key); else v = make(); map.set(key,v); if (map.size > cap) map.delete(map.keys().next().value); return v; };
 const hides = new Map(), tools = new Map(), grains = new Map(), lamps = new Map();
-function draw([mat,col,metal,eng], W, wantMat, face){
+/* ---------- bindings: leather, thread, metal and stones, built into the artwork itself ---------- */
+/* each new binding: where the tooling sits (x, y, width, height on the 480 x 690 board) */
+const BOARD = {"Quarter leather":[122,22,336,646], "Half leather":[128,76,330,538], "Three-quarter leather":[156,96,298,498], "Raised bands":[86,20,374,650],
+  "Metal corners":[58,36,390,618], "Japanese stab":[100,24,356,642], "Coptic stitch":[88,22,368,646], "Long stitch":[102,24,354,642], "Belgian stitch":[94,22,364,646],
+  "Yapp edges":[52,40,386,610], "Limp vellum":[70,34,374,622], "Treasure":[88,72,310,546]};
+if (phone) BOARD.Treasure = [88,204,310,414];
+function leatherSkin(tone, W){                    // a second hide, lit by the same lamp as the cover
+  const H = W*690/480|0, s = 480/W, lit = keepFew(hides, "skin"+W, phone ? 3 : 6, () => { const Z = new Float32Array(W*H), L = new Float32Array(W*H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) Z[y*W+x] = MATS.Leather(x*s+611, y*s+233)[0];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y*W+x, nx = (Z[x ? i-1 : i] - Z[x < W-1 ? i+1 : i])*.36, ny = (Z[y ? i-W : i] - Z[y < H-1 ? i+W : i])*.36;
+      L[i] = (-.45*nx - .55*ny + .7)/Math.sqrt(nx*nx+ny*ny+1)/.7 + (noise(x*s/55,y*s/55)-.5)*.2; }
+    return {L}; }).L;
+  const c = cv(W,H), g = c.getContext("2d"), im = g.createImageData(W,H), d = im.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y*W+x, j = i*4, l = (.45 + .55*lit[i])*(1.14 - (x/W+y/H)*.14);
+    for (let k = 0; k < 3; k++) d[j+k] = tone[k]*l; d[j+3] = 255; }
+  g.putImageData(im,0,0); return c;
+}
+function kitFor(g, k, col, metal){               // small hand tools, in board units
+  const ramp = METAL[metal] || METAL[metal === "Blind" ? "Antique Bronze" : "Gold"], base = rgb(COLOR[col]);
+  const tone = base[0]*.3 + base[1]*.59 + base[2]*.11 < 75 ? [134,82,40] : base.map((v,i) => v*.45 + [34,17,8][i]*.55);
+  const foil = (x0,y0,x1,y1) => { const f = g.createLinearGradient(x0,y0,x1,y1); [[0,ramp[1]],[.2,ramp[3]],[.38,ramp[2]],[.55,ramp[1]],[.75,ramp[3]],[1,ramp[2]]].forEach(a => f.addColorStop(...a)); return f; };
+  const shadow = (blur, dx, dy, c="#000a") => { g.shadowColor = c; g.shadowBlur = blur*k; g.shadowOffsetX = dx*k; g.shadowOffsetY = dy*k; };
+  const calm = () => shadow(0,0,0,"#0000");
+  const poly = p => { g.beginPath(); p.forEach((q,i) => g[i ? "lineTo" : "moveTo"](...q)); g.closePath(); };
+  const line = (p, style, w) => { g.strokeStyle = style; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.beginPath(); p.forEach((q,i) => g[i ? "lineTo" : "moveTo"](...q)); g.stroke(); };
+  const gilt = p => { line(p.map(q => [q[0]+.8,q[1]+1.2]), "#0009", 3.4); line(p, foil(0,0,200,690), 2.6); };
+  const thread = (a, b, w=6, c=["#8d7a50","#efe0b6","#fff8e2"]) => { g.lineCap = "round"; shadow(3,1.5,2.5); line([a,b], c[0], w); calm(); line([a,b], c[1], w*.68);
+    line([[a[0]-w*.12,a[1]-w*.14],[b[0]-w*.12,b[1]-w*.14]], c[2], w*.2); };
+  const hole = (x,y,r=4.5) => { g.fillStyle = "#0009"; g.beginPath(); g.arc(x,y,r,0,7); g.fill(); g.strokeStyle = "#fff3"; g.lineWidth = 1; g.beginPath(); g.arc(x,y,r,.2,2.6); g.stroke(); };
+  const stud = (x,y,r) => { shadow(4,2,3); const f = g.createRadialGradient(x-r*.4,y-r*.45,r*.1,x,y,r); f.addColorStop(0,ramp[3]); f.addColorStop(.45,ramp[2]); f.addColorStop(1,ramp[0]);
+    g.fillStyle = f; g.beginPath(); g.arc(x,y,r,0,7); g.fill(); calm(); };
+  const stone = (x,y,rx,ry,hue) => {           // a cut and claw-set gem: every facet takes its own light from the upper left
+    const [dk,md,lt] = hue.map(h => [1,3,5].map(a => parseInt(h.slice(a,a+2),16))), white = [255,255,255];
+    const mix = (a,b,t) => `rgb(${a.map((v,i) => Math.round(v + (b[i]-v)*t))})`;
+    const tint = v => v < .5 ? mix(dk,md,Math.max(0,v)*2) : v < 1 ? mix(md,lt,(v-.5)*2) : mix(lt,white,Math.min(1,v-1));
+    const pearl = dk[0] > 100, step = ry > rx*1.2, sq = step || rx !== ry ? 1 : .72, R = Math.max(rx,ry);
+    const oval = (ax,ay) => { g.beginPath(); g.ellipse(x,y,ax,ay,0,0,7); };
+    const glow = (px,py,r,stops) => { const f = g.createRadialGradient(px,py,0,px,py,r); stops.forEach(a => f.addColorStop(...a)); g.fillStyle = f; g.beginPath(); g.arc(px,py,r,0,7); g.fill(); };
+    const at = (a,s) => { const c = Math.cos(a), n = Math.sin(a); return [x + Math.sign(c)*Math.abs(c)**sq*rx*s, y + Math.sign(n)*Math.abs(n)**sq*ry*s]; };
+    const oct = s => [[-1,-.55],[-.55,-1],[.55,-1],[1,-.55],[1,.55],[.55,1],[-.55,1],[-1,.55]].map(([a,b]) => [x + a*rx*s, y + b*ry*s]);
+    const facet = (p, v) => { const cx = p.reduce((s,q) => s+q[0],0)/p.length, cy = p.reduce((s,q) => s+q[1],0)/p.length;
+      const f = g.createLinearGradient(p[0][0],p[0][1], 2*cx-p[0][0], 2*cy-p[0][1]); f.addColorStop(0,tint(v+.16)); f.addColorStop(1,tint(v-.16));
+      g.fillStyle = f; poly(p); g.fill(); g.strokeStyle = "#ffffff3d"; g.lineWidth = .55; g.stroke(); };
+    g.save(); g.globalCompositeOperation = "screen"; glow(x,y,R*2.1,[[.35,`rgba(${md},.28)`],[1,`rgba(${md},0)`]]); g.restore();   // colour thrown on the gilt
+    const claw = pearl ? 3 : 5;                                      // the collar, with a turned edge
+    shadow(7,2.5,4,"#000d"); g.fillStyle = foil(x-rx-claw,y-ry-claw,x+rx+claw,y+ry+claw); oval(rx+claw,ry+claw); g.fill(); calm();
+    g.strokeStyle = ramp[0]; g.lineWidth = 1; g.stroke(); oval(rx+claw-1.6,ry+claw-1.6); g.strokeStyle = "#fff9"; g.lineWidth = .8; g.stroke();
+    oval(rx+(pearl ? .5 : 1.4),ry+(pearl ? .5 : 1.4)); g.fillStyle = "#160806"; g.fill();
+    if (pearl) {
+      const f = g.createRadialGradient(x-rx*.34,y-ry*.4,0,x,y,R*1.05); [[0,"#ffffff"],[.28,"#f7f1e6"],[.66,"#d6ccbd"],[.9,"#a89c8c"],[1,"#c9bfb2"]].forEach(a => f.addColorStop(...a));
+      g.fillStyle = f; oval(rx,ry); g.fill(); g.save(); oval(rx,ry); g.clip();
+      glow(x+rx*.45,y+ry*.1,R,[[0,"#ff9ec84a"],[1,"#ff9ec800"]]); glow(x-rx*.5,y+ry*.45,R,[[0,"#8fdcff45"],[1,"#8fdcff00"]]);
+      g.strokeStyle = "#ffffffa0"; g.lineWidth = rx*.14; g.beginPath(); g.ellipse(x,y,rx*.82,ry*.82,0,.45,2.1); g.stroke(); g.restore();
+      glow(x-rx*.36,y-ry*.42,rx*.36,[[0,"#fff"],[.45,"#fffffff0"],[1,"#fff0"]]);
+    } else {
+      g.save(); if (step) poly(oct(1)); else { g.beginPath(); for (let i = 0; i < 16; i++) g[i ? "lineTo" : "moveTo"](...at(i*Math.PI/8,1)); g.closePath(); }
+      g.fillStyle = tint(.3); g.fill(); g.clip();
+      const lit = a => Math.cos(a + 2.36);                           // how squarely a face meets the light
+      if (step) {                                                    // emerald cut: stepped terraces
+        const rings = [1,.82,.64,.46].map(oct);
+        for (let j = 0; j < 3; j++) for (let i = 0; i < 8; i++) { const n = (i+1)%8, a = -Math.PI*.875 + i*Math.PI/4 + Math.PI/8;
+          facet([rings[j][i],rings[j][n],rings[j+1][n],rings[j+1][i]], .5 + (j === 1 ? -.36 : .34)*lit(a) + ((i+j)%2 ? .12 : -.08)); }
+        const f = g.createLinearGradient(x-rx*.5,y-ry*.5,x+rx*.5,y+ry*.5); [[0,tint(.12)],[.45,tint(.42)],[1,tint(.95)]].forEach(a => f.addColorStop(...a)); g.fillStyle = f; poly(rings[3]); g.fill(); g.strokeStyle = "#ffffff66"; g.lineWidth = .7; g.stroke();
+      } else {                                                       // brilliant: table, star, kite and girdle facets
+        const E = Math.PI/8, T = i => at(i*E*2,.54), M = i => at(i*E*2+E,.8), G = i => at(i*E,1.02);
+        for (let i = 0; i < 8; i++) { const a = i*E*2;
+          facet([M(i),G(2*i),G(2*i+1)], .5 + .36*lit(a+E*.5) + (i%2 ? .3 : -.2));
+          facet([M(i),G(2*i+1),G(2*i+2)], .5 + .36*lit(a+E*1.5) + (i%2 ? -.24 : .2));
+          facet([T(i),M(i),G(2*i),M((i+7)%8)], .5 + .34*lit(a) + (i%2 ? -.18 : .16));
+          facet([T(i),T(i+1),M(i)], .48 - .42*lit(a+E) + (i%2 ? .24 : -.14)); }
+        const table = [...Array(8)].map((_,i) => T(i));
+        facet(table, .46);
+        for (let i = 0; i < 8; i++) facet([[x+rx*.05,y+ry*.07],table[i],table[(i+1)%8]], .46 - .3*lit(i*E*2+E) + (i%2 ? .26 : -.24));   // the pavilion seen through the top
+      }
+      const w = g.createLinearGradient(x-rx*.6,y-ry*.8,x,y+ry*.1); w.addColorStop(0,"#ffffffd9"); w.addColorStop(.55,"#ffffff38"); w.addColorStop(1,"#fff0");   // a window mirrored in the stone
+      g.fillStyle = w; poly([[x-rx*.66,y-ry*.2],[x-rx*.5,y-ry*.66],[x+rx*.06,y-ry*.76],[x-rx*.04,y-ry*.5],[x-rx*.36,y-ry*.32]]); g.fill();
+      g.strokeStyle = "#ffffff8c"; g.lineWidth = R*.075; g.lineCap = "round"; g.beginPath(); g.ellipse(x,y,rx*.8,ry*.8,0,.5,1.35); g.stroke();   // light leaving the far side
+      const v = g.createRadialGradient(x,y,R*.55,x,y,R*1.15); v.addColorStop(0,"#0000"); v.addColorStop(1,"#00000066"); g.fillStyle = v; g.fillRect(x-R*1.3,y-R*1.3,R*2.6,R*2.6);
+      g.restore();
+      for (let i = 0; i < 4; i++) { const a = Math.PI/4 + i*Math.PI/2, [px,py] = [x + Math.cos(a)*(rx+.6)*(step ? 1.08 : 1), y + Math.sin(a)*(ry+.6)*(step ? 1.04 : 1)];
+        stud(px,py,Math.max(2.1,R*.135)); }
+    }
+    const spark = (px,py,r,o) => { g.save(); g.globalCompositeOperation = "screen"; g.globalAlpha = o; glow(px,py,r*.55,[[0,"#fff"],[1,"#fff0"]]); g.fillStyle = "#fff";
+      for (const [a,b] of [[r,r*.085],[r*.085,r]]) poly([[px-a,py],[px,py-b],[px+a,py],[px,py+b]]), g.fill(); g.restore(); };
+    if (!pearl) { spark(x-rx*.42,y-ry*.44,R*.64,.95); spark(x+rx*.4,y+ry*.34,R*.28,.8); }
+    else spark(x-rx*.36,y-ry*.42,R*.6,.8);
+  };
+  const piece = (p, skin, W) => { g.save(); shadow(7,3,2,"#000c"); g.fillStyle = "#000"; poly(p); g.fill(); calm(); poly(p); g.clip(); g.drawImage(skin,0,0,480,690);
+    poly(p); g.strokeStyle = "#ffffff30"; g.lineWidth = 3; g.stroke(); g.restore(); };
+  const band = (x,y,w,h) => { shadow(6,0,4,"#000b"); g.fillStyle = "#0000"; const f = g.createLinearGradient(0,y,0,y+h);
+    f.addColorStop(0,"#0002"); f.addColorStop(.28,"#ffffff5c"); f.addColorStop(.55,"#ffffff10"); f.addColorStop(1,"#0009");
+    g.fillStyle = "#0003"; g.beginPath(); g.roundRect ? g.roundRect(x,y,w,h,h*.45) : g.rect(x,y,w,h); g.fill(); calm(); g.fillStyle = f; g.fill(); };
+  return {ramp, tone, foil, shadow, calm, poly, line, gilt, thread, hole, stud, stone, piece, band};
+}
+const BANDS = [70,132,512,574,636];      // the title sits in the open panel between them
+function bindFront(g, bind, col, metal, W){
+  const k = W/480, t = kitFor(g,k,col,metal), {poly,line,gilt,thread,hole,stud,stone,piece,band,shadow,calm,foil} = t;
+  g.save(); g.scale(k,k);
+  const skin = () => leatherSkin(t.tone, W);
+  const leather = (spine, leg) => { const hide = skin(); piece([[-9,-9],[spine,-9],[spine,699],[-9,699]], hide, W); gilt([[spine-9,0],[spine-9,690]]); gilt([[spine+9,0],[spine+9,690]]);
+    if (leg) for (const [y,d] of [[0,1],[690,-1]]) { piece([[480-leg,y-9*d],[489,y-9*d],[489,y+(leg+9)*d]], hide, W); gilt([[480-leg-12,y],[480,y+(leg+12)*d]]); }
+    for (const y of [40,650]) gilt([[18,y],[spine-20,y]]); };
+  if (bind === "Quarter leather") leather(100,0);
+  else if (bind === "Half leather") leather(104,96);
+  else if (bind === "Three-quarter leather") leather(136,118);
+  else if (bind === "Raised bands") { for (const y of BANDS) { band(-10,y-13,72,26); gilt([[0,y-20],[54,y-20]]); gilt([[0,y+20],[54,y+20]]); } gilt([[62,0],[62,690]]); }
+  else if (bind === "Metal corners") { for (const [x,y,a,b] of [[0,0,1,1],[480,0,-1,1],[0,690,1,-1],[480,690,-1,-1]]) {
+      g.save(); g.translate(x,y); g.scale(a,b);
+      const shape = () => { g.beginPath(); g.moveTo(-2,-2); g.lineTo(112,-2); g.bezierCurveTo(100,30,74,20,62,42); g.bezierCurveTo(58,52,52,58,42,62); g.bezierCurveTo(20,74,30,100,-2,112); g.closePath(); };
+      shadow(9,3*a,4*b,"#000c"); g.fillStyle = foil(0,0,112,112); shape(); g.fill(); calm();
+      shape(); g.strokeStyle = t.ramp[0]; g.lineWidth = 2.5; g.stroke(); g.save(); g.scale(.86,.86); g.translate(3,3); shape(); g.strokeStyle = "#fff8"; g.lineWidth = 1.4; g.stroke(); g.restore();
+      for (const [dx,dy] of [[1,0],[0,1]]) { g.save(); if (dy) { g.rotate(Math.PI/2); g.scale(1,-1); } g.strokeStyle = t.ramp[0]; g.lineWidth = 1.8; g.beginPath();
+        g.moveTo(22,22); g.bezierCurveTo(34,6,62,6,70,18); g.bezierCurveTo(76,28,64,34,60,26); g.stroke(); g.restore(); }
+      stud(20,20,9); stud(88,10,4.5); stud(10,88,4.5); g.restore(); } }
+  else if (bind === "Japanese stab") { g.fillStyle = "#0000001c"; g.fillRect(0,0,66,690); line([[72,0],[72,690]], "#0007", 2); line([[75,0],[75,690]], "#ffffff26", 1.4);
+    const ys = [52,248,442,638];
+    for (let i = 0; i < ys.length-1; i++) thread([46,ys[i]],[46,ys[i+1]]);
+    for (const y of ys) { thread([-4,y],[46,y]); hole(46,y); }
+    thread([46,52],[46,-4]); thread([46,638],[46,694]); }
+  else if (bind === "Coptic stitch") {                      // open spine: folded sections and a chain of thread
+    g.fillStyle = "#e9dcba"; g.fillRect(0,0,44,690);
+    for (let x = 3; x < 44; x += 4.2) line([[x,0],[x,690]], x%3 < 1.4 ? "#b0965f" : "#cbb583", 1.3);
+    const sh = g.createLinearGradient(0,0,54,0); sh.addColorStop(0,"#0006"); sh.addColorStop(.4,"#0000"); sh.addColorStop(.85,"#0000"); sh.addColorStop(1,"#0008"); g.fillStyle = sh; g.fillRect(0,0,54,690);
+    line([[48,0],[48,690]], "#000a", 8); line([[53,0],[53,690]], "#ffffff38", 2);
+    const red = ["#4c0d0d","#b8322a","#f08a74"];
+    for (const y of [76,210,344,478,612]) { for (let x = 6; x < 46; x += 13) { thread([x,y-13],[x+11,y],5.4,red); thread([x+11,y],[x,y+13],5.4,red); } thread([44,y],[68,y],5.4,red); hole(69,y,4); } }
+  else if (bind === "Long stitch") { piece([[-9,-9],[76,-9],[76,699],[-9,699]], skin(), W); line([[68,8],[68,682]], "#0006", 2);
+    for (const [y,h] of [[58,104],[222,104],[364,104],[528,104]]) for (const x of [18,36,54]) { thread([x,y],[x,y+h],6.4); hole(x,y-1,3.4); hole(x,y+h+1,3.4); } }
+  else if (bind === "Belgian stitch") { line([[60,0],[60,690]], "#000c", 13); line([[68,0],[68,690]], "#ffffff30", 2); line([[53,0],[53,690]], "#ffffff20", 1.5);
+    for (const y of [76,234,392,550]) { for (const x of [34,88]) { hole(x,y); hole(x,y+64); } thread([34,y],[88,y+64],5); thread([34,y+64],[88,y],5); thread([34,y],[34,y+64],5); thread([88,y],[88,y+64],5); } }
+  else if (bind === "Yapp edges") {                          // the soft cover turns over past the pages
+    const lip = (x0,y0,x1,y1,x,y,w,h) => { const f = g.createLinearGradient(x0,y0,x1,y1); f.addColorStop(0,"#000b"); f.addColorStop(.3,"#ffffff3d"); f.addColorStop(.72,"#0001"); f.addColorStop(1,"#0009"); g.fillStyle = f; g.fillRect(x,y,w,h); };
+    lip(480,0,444,0,444,0,36,690); lip(0,0,0,32,0,0,452,32); lip(0,690,0,658,0,658,452,32);
+    g.setLineDash([9,8]); line([[20,35],[438,35],[441,38],[441,652],[438,655],[20,655]], "#e8d6a8cc", 2); g.setLineDash([]); line([[34,0],[34,690]], "#0007", 3); line([[38,0],[38,690]], "#ffffff24", 1.5); }
+  else if (bind === "Limp vellum") {                         // supple skin, gently waved, laced at the joint
+    for (let y = 0; y < 690; y += 3) { const v = Math.sin(y/58)*.5 + Math.sin(y/23+2)*.22; g.fillStyle = v > 0 ? `rgba(255,255,255,${v*.065})` : `rgba(0,0,0,${-v*.1})`; g.fillRect(56,y,424,3.2); }
+    const roll = g.createLinearGradient(446,0,480,0); roll.addColorStop(0,"#0000"); roll.addColorStop(.5,"#ffffff30"); roll.addColorStop(1,"#0008"); g.fillStyle = roll; g.fillRect(446,0,34,690);
+    line([[44,0],[40,230],[47,460],[43,690]], "#0008", 4); line([[50,0],[46,230],[53,460],[49,690]], "#ffffff2c", 2);
+    for (const y of [96,250,440,594]) { for (const d of [-9,9]) { shadow(3,1,2); line([[-4,y+d*.7],[56,y+d]], "#c39a63", 9); calm(); line([[0,y+d*.7-2],[52,y+d-2]], "#e7c795", 2.4); }
+      hole(58,y-9,4); hole(58,y+9,4); } }
+  else if (bind === "Treasure") {
+    const frame = (i,w) => { shadow(8,3,4,"#000c"); g.strokeStyle = foil(0,0,480,690); g.lineWidth = w; g.strokeRect(i,i,480-2*i,690-2*i); calm(); g.strokeStyle = t.ramp[0]; g.lineWidth = 1.5;
+      for (const d of [-w/2,w/2]) g.strokeRect(i+d,i+d,480-2*(i+d),690-2*(i+d)); };
+    frame(34,30); frame(66,6);
+    for (let x = 62; x < 430; x += 17) { stud(x,34,3.6); stud(x,656,3.6); } for (let y = 62; y < 640; y += 17) { stud(34,y,3.6); stud(446,y,3.6); }
+    const ruby = ["#4a0312","#c8103c","#ff96ac"], sapphire = ["#05124a","#2255d0","#a8caff"], emerald = ["#023122","#0d9a62","#a6f7cf"], pearl = ["#8d8579","#e9e2d4","#ffffff"];
+    for (const x of [39,441]) for (const y of [39,651]) stone(x,y,19,19,ruby);
+    for (const x of [38,442]) stone(x,345,16,25,emerald); for (const y of [37,653]) stone(240,y,25,17,sapphire);
+    for (const x of [132,348]) { stone(x,34,9.5,9.5,pearl); stone(x,656,9.5,9.5,pearl); } for (const y of [192,498]) { stone(34,y,9.5,9.5,pearl); stone(446,y,9.5,9.5,pearl); } }
+  /* the four classic bindings, drawn for their little pictures */
+  else if (bind === "Antique cords") { for (const y of BANDS) band(-10,y-11,92,22); }
+  else if (bind === "Stitched") { for (let y = 40; y < 650; y += 62) thread([36,y],[36,y+38],7); }
+  else if (bind === "Paperback") { line([[46,0],[46,690]], "#ffffff66", 5); line([[54,0],[54,690]], "#0005", 4); g.fillStyle = "#f6f1e4"; g.fillRect(456,0,24,690); for (let x = 458; x < 480; x += 5) line([[x,0],[x,690]], "#cfc5a8", 1.2); }
+  g.restore();
+}
+function spineDress(g, bind, col, metal, SW, H){
+  const k = H/690; g.save(); g.scale(SW/96, k);
+  const t = kitFor(g,k,col,metal), {line,gilt,thread,hole,stud,stone,band} = t;
+  const rules = ys => ys.forEach(y => gilt([[0,y],[96,y]]));
+  if (bind === "Japanese stab") { for (const y of [52,248,442,638]) thread([-4,y],[100,y],7); }
+  else if (bind === "Coptic stitch") { g.fillStyle = "#e9dcba"; g.fillRect(0,0,96,690); for (let x = 2; x < 96; x += 4.2) line([[x,0],[x,690]], "#c2aa75", 1.2);
+    for (let x = 16; x < 96; x += 16) line([[x,0],[x,690]], "#6b5530", 2.4); const red = ["#4c0d0d","#b8322a","#f08a74"];
+    const sh = g.createLinearGradient(0,0,96,0); sh.addColorStop(0,"#0007"); sh.addColorStop(.3,"#0000"); sh.addColorStop(.7,"#0000"); sh.addColorStop(1,"#0007"); g.fillStyle = sh; g.fillRect(0,0,96,690);
+    for (const y of [76,210,344,478,612]) for (let x = 4; x < 90; x += 16) { thread([x,y-13],[x+8,y],5,red); thread([x+8,y],[x,y+13],5,red); } }
+  else if (bind === "Long stitch") { for (const y of [58,222,364,528]) for (const x of [20,48,76]) { thread([x,y],[x,y+104],7); hole(x,y-1,4); hole(x,y+105,4); } }
+  else if (bind === "Belgian stitch") { for (const y of [76,234,392,550]) { thread([-4,y],[100,y],5); thread([-4,y+64],[100,y+64],5); thread([48,y],[48,y+64],5); } }
+  else if (bind === "Limp vellum") { for (const y of [96,250,440,594]) for (const d of [-9,9]) { line([[-4,y+d],[100,y+d]], "#c39a63", 9); line([[0,y+d-2],[96,y+d-2]], "#e7c795", 2.4); } }
+  else if (bind === "Yapp edges") { for (const y of [30,660]) { g.setLineDash([9,8]); line([[0,y],[96,y]], "#e8d6a8cc", 2); g.setLineDash([]); } }
+  else if (bind === "Treasure") { for (const y of [34,656]) { gilt([[0,y-20],[96,y-20]]); gilt([[0,y+20],[96,y+20]]); for (let x = 8; x < 96; x += 16) stud(x,y,5); }
+    for (const y of [86,604]) stone(48,y,15,15,["#4a0312","#c8103c","#ff96ac"]); }
+  else if (bind === "Metal corners") { for (const y of [0,650]) { g.fillStyle = t.foil(0,y,96,y+40); g.fillRect(0,y,96,40); } rules([46,644]); for (const x of [24,72]) { stud(x,20,6); stud(x,670,6); } }
+  g.restore();
+}
+const hideTone = col => kitFor(null,1,col,"Gold").tone;
+function fitTooling(src, bind, W){        // lay the engraving inside the open part of the board
+  const [x,y,w,h] = BOARD[bind], k = W/480, sx = w/422, sy = h/658, c = cv(src.width, src.height);
+  c.getContext("2d").drawImage(src, (x - 42*sx)*k, (y - 16*sy)*k, src.width*sx, src.height*sy); return c;
+}
+function draw([cover,col,metal,eng,bind], W, wantMat, face){
+  const fit = !face && BOARD[bind] ? bind : "", mat = face?.mat || cover;
   const H = face ? face.H : W*690/480|0, s = 480/(face ? face.ref : W), tag = face ? face.key : "";
   /* one finish for every face of the book (front, back, spine): same relief, shadow and gloss */
   const ref = face ? face.ref : W, fine = ref > 320, croc = mat === "Crocodile";
   const crisp = fine ? .45 : .8, k1 = fine ? ref/720 : 1, depth = fine ? (croc ? 1.4 : 1.12) : 1, ao = fine ? (croc ? .085 : .035) : 0, gloss = fine ? (croc ? 1.7 : 1.15) : 1;
-  const {mask,G,Q,D} = keepFew(tools, eng+W+tag, phone ? 2 : 5, () => { const mask = face ? face.mask : engrave(eng,W), raw = mask.getContext("2d").getImageData(0,0,W,H).data;
+  const {mask,G,Q,D} = keepFew(tools, eng+W+tag+fit, phone ? 2 : 5, () => { let mask = face ? face.mask : engrave(eng,W); if (fit) mask = fitTooling(mask,fit,W); const raw = mask.getContext("2d").getImageData(0,0,W,H).data;
     return {mask, G:soften(raw,W,H,crisp/s), Q:soften(raw,W,H,2/s), D:soften(raw,W,H,4.5/s)}; });
   const {Z,T,sheen} = keepFew(hides, mat+W+tag, phone ? 2 : 5, () => { const Z = new Float32Array(W*H), T = new Float32Array(W*H), sheen = new Float32Array(W*H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y*W+x, X = x*s, [h,t,g] = MATS[mat](X + (face?.x0 || 0),y*s), hinge = Math.exp(-(((X - (face ? face.hinge ?? -99 : 27))/5)**2));
@@ -3428,8 +3904,8 @@ function draw([mat,col,metal,eng], W, wantMat, face){
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { V[y*W+x] = noise(x*s/2.5,y*s/2.5); A[y*W+x] = noise(x*s/16,y*s/16); }
     return {V,A}; });
   const o1 = Math.max(1,Math.round(k1)), slope = .36*k1*depth;
-  const base = rgb(COLOR[col]), ramp = METAL[metal]?.map(rgb), blind = !ramp;
-  const lamp = tooled => keepFew(lamps, [mat, tooled ? eng+blind : "", W, tag].join(), phone ? 3 : 6, () => {
+  const base = face?.tone || rgb(COLOR[col]), ramp = METAL[metal]?.map(rgb), blind = !ramp;
+  const lamp = tooled => keepFew(lamps, [mat, tooled ? eng+blind+fit : "", W, tag].join(), phone ? 3 : 6, () => {
     const L = new Float32Array(W*H), S = new Float32Array(W*H), P = new Float32Array(W*H), R = new Float32Array(W*H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const rim = Math.min(x, y, W-1-x, H-1-y)*s, i = y*W+x;
       R[i] = Z[i]*(tooled && (croc || fine) ? 1 - (croc ? .85 : .7)*clamp(Q[i]*2.6) : 1) - (rim < 9 ? (1-rim/9)**2*6 : 0) + (tooled ? (blind ? -G[i]*3.6 - Q[i]*2.4 - D[i]*1.4 : G[i]*3.2 + Q[i]*3.6 - D[i]*2.8) : 0); }
@@ -3456,16 +3932,21 @@ function draw([mat,col,metal,eng], W, wantMat, face){
       d[j+3] = 255;
     }
     g.putImageData(im,0,0); return c; };
-  return {art:paint(true), mat:wantMat ? paint(false) : null, mask};
+  const art = paint(true), plain = wantMat ? paint(false) : null;
+  if (!face && bind) for (const c of [art,plain]) if (c) bindFront(c.getContext("2d"), bind, col, metal, W);
+  if (face?.bind) { const g = art.getContext("2d"); g.save();
+    if (face.back) { g.translate(W,0); g.scale(-1,1); bindFront(g, face.bind, col, metal, W); } else spineDress(g, face.bind, col, metal, W, H);
+    g.restore(); }
+  return {art, mat:plain, mask};
 }
 /* the small facts about a design that need no drawing */
 const facts = (col,metal) => { const base = rgb(COLOR[col]), pale = base[0]+base[1]+base[2] > 220, tint = f => `rgb(${base.map(v => clamp(v*f + (f > 1 ? 45 : 0),0,255)|0)})`;
   const m = METAL[metal] || (pale ? [0,.38,.5,.62] : [0,1.5,1.85,2.3]).map(tint);
   return {hue:COLOR[col], metal:m[2], foil:`linear-gradient(105deg,${m[1]},${m[3]} 22%,${m[2]} 38%,${m[1]} 52%,${m[3]} 72%,${m[2]})`}; };
-return {hash,noise,clamp,COLOR,METAL,MATS,ENG,engrave,draw,facts};
+return {hash,noise,clamp,COLOR,METAL,MATS,ENG,BOARD,BANDS,hideTone,fitTooling,engrave,draw,facts};
 }
-const {hash,noise,clamp,COLOR,METAL,MATS,ENG,engrave,draw,facts} = coverKit((w,h) => Object.assign(document.createElement("canvas"), {width:w, height:h}), matchMedia("(pointer:coarse)").matches);
-window.coverTools = {draw, engrave, kit:coverKit, tapping: () => [...jobs.values()].some(j => j.pri <= 1)};
+const {hash,noise,clamp,COLOR,METAL,MATS,ENG,BOARD,BANDS,hideTone,fitTooling,engrave,draw,facts} = coverKit((w,h) => Object.assign(document.createElement("canvas"), {width:w, height:h}), matchMedia("(pointer:coarse)").matches);
+window.coverTools = {BOARD, BANDS, hideTone, fitTooling, draw, engrave, kit:coverKit, tapping: () => [...jobs.values()].some(j => j.pri <= 1)};
 /* ---------- paper: tooth, fibres, age spots ---------- */
 const svg = body => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='360' height='360'>${body}</svg>`)}")`;
 const grain = (f,a,rgb=".35 .25 .12",oct=4) => { const [r,g,b] = rgb.split(" "); return svg(`<filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='${oct}' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 ${a} ${-a*.28}'/></filter><rect width='360' height='360' filter='url(#n)'/>`); };
@@ -3555,7 +4036,7 @@ const phone = matchMedia("(pointer:coarse)").matches, SKETCH = 340;
 const jpg = c => `url(${c.toDataURL("image/jpeg",.95)})`;
 function cover(d, W=HQ){
   const id = [...d,W].join(); if (made.has(id)) return made.get(id);
-  if (W === HQ) try { const kept = JSON.parse(localStorage.getItem("coverArt")); if (kept?.id === id && kept.v === 3) { made.set(id, kept.out); return kept.out; } } catch {}
+  if (W === HQ) try { const kept = JSON.parse(localStorage.getItem("coverArt")); if (kept?.id === id && kept.v === 4) { made.set(id, kept.out); return kept.out; } } catch {}
   const c = draw(d, W, W > 200), out = {art:jpg(c.art), mat:c.mat ? jpg(c.mat) : "", mask:`url(${c.mask.toDataURL()})`, ...facts(d[1],d[2])};
   made.set(id,out); return out;
 }
@@ -3563,10 +4044,10 @@ function cover(d, W=HQ){
 function helper(){
   const kit = coverKit((w,h) => new OffscreenCanvas(w,h), PHONE), mats = new Map(), masks = new Map(), blob = (c,type) => c.convertToBlob({type, quality:.95});
   onmessage = async ({data:{d,W}}) => { try {
-    const mk = [d[0],d[1],W].join(), needMat = W > 200 && !mats.has(mk), c = kit.draw(d, W, needMat);
+    const mk = [d[0],d[1],BOARD[d[4]] ? d[2]+d[4] : "",W].join(), sk = d[3]+W+(BOARD[d[4]] ? d[4] : ""), needMat = W > 200 && !mats.has(mk), c = kit.draw(d, W, needMat);
     if (needMat) { if (mats.size > 40) mats.clear(); mats.set(mk, blob(c.mat,"image/jpeg")); }
-    if (!masks.has(d[3]+W)) masks.set(d[3]+W, blob(c.mask,"image/png"));
-    postMessage({art:await blob(c.art,"image/jpeg"), mat:W > 200 ? await mats.get(mk) : null, mask:await masks.get(d[3]+W)});
+    if (!masks.has(sk)) masks.set(sk, blob(c.mask,"image/png"));
+    postMessage({art:await blob(c.art,"image/jpeg"), mat:W > 200 ? await mats.get(mk) : null, mask:await masks.get(sk)});
   } catch { postMessage({fail:true}); } };
 }
 const jobs = new Map(); let hands = [], idleHands, noHelp = !(window.Worker && window.OffscreenCanvas);
@@ -3617,13 +4098,18 @@ const SETS = {"Royal Amethyst":["Velvet","Royal Purple","Gold","Filigree"], "Blu
   "Mughal Garden":["Leather","Emerald","Champagne Gold","Mughal Jaali"], "Ruby Durbar":["Velvet","Crimson Ruby","Gold","Mughal Jaali"], "Monsoon Voyage":["Cloth","Monsoon Indigo","Silver","Compass Rose"],
   "Laureate's Prize":["Suede","Aged Walnut","Gold","Laurel Wreath"], "Moonlit Pearl":["Shagreen","Navy","White Gold","Sunburst"], "Dragon Hide":["Crocodile","Black","Antique Bronze","Art Deco"],
   "Marbled Study":["Marbled","Peacock Teal","Gold","Rules"], "Rose Petal":["Suede","Antique Rose","White Gold","Lotus Mandala"], "Sapphire Dawn":["Marbled","Ivory","Sapphire Foil","Sunburst"],
-  "Ivory Jubilee":["Raw Silk","Ivory","Ruby Foil","Paisley"], "Pewter Seas":["Shagreen","Peacock Teal","Aged Pewter","Compass Rose"]};
+  "Ivory Jubilee":["Raw Silk","Ivory","Ruby Foil","Paisley"], "Pewter Seas":["Shagreen","Peacock Teal","Aged Pewter","Compass Rose"],
+  "Maharaja's Treasury":["Velvet","Crimson Ruby","Gold","Lotus Mandala","Treasure"], "Nizam's Jewel Box":["Velvet","Black","Champagne Gold","Mughal Jaali","Treasure"], "Peacock Throne":["Leather","Peacock Teal","Gold","Peacock Feather","Treasure"],
+  "Scholar's Half Calf":["Marbled","Oxblood","Gold","Rules","Half leather"], "Gentleman's Quarter":["Cloth","Navy","Gold","Laurel Wreath","Quarter leather"], "Collector's Marble":["Marbled","Peacock Teal","Gold","None","Three-quarter leather"],
+  "Oxford Bands":["Leather","Oxblood","Gold","Filigree","Raised bands"], "Explorer's Atlas":["Worn leather","Aged Walnut","Antique Bronze","Compass Rose","Metal corners"], "Kyoto Indigo":["Raw Silk","Monsoon Indigo","Silver","Botanical Vine","Japanese stab"],
+  "Nile Coptic":["Linen","Sand","Antique Bronze","Celtic Knot","Coptic stitch"], "Florentine Stitch":["Vellum","Ivory","Copper","Sunburst","Long stitch"], "Bruges Weave":["Linen","Mulberry Wine","Champagne Gold","Paisley","Belgian stitch"],
+  "Midnight Yapp":["Suede","Black","Gold","Celestial","Yapp edges"], "Abbey Vellum":["Vellum","Ivory","Antique Bronze","Gothic Arch","Limp vellum"]};
 /* the names shown under the colours (saved choices keep working) */
 const LABEL = {Blue:"Sapphire Blue", Navy:"Midnight Navy", Oxblood:"Vintage Oxblood", Tan:"Saddle Tan", Emerald:"Imperial Emerald", Sand:"Desert Sand", Ivory:"Heirloom Ivory", Black:"Obsidian Black"};
 const names = Object.keys(SETS);
 let key = store.get("last") || "", title = "", author = "";
 const design = () => { const s = store.get("cover:" + key), d = Array.isArray(s) ? [...s] : SETS[names[[...key].reduce((n,c) => n + c.charCodeAt(0), 0) % 8]];
-  return [...d]; };     // always a copy, so a preset is never altered
+  return d.slice(0,4); };     // always a copy, so a preset is never altered
 const face = document.querySelector("#closed .face.front"), sheen = document.createElement("div");
 sheen.id = "sheen"; face.prepend(sheen);
 const calm = matchMedia("(prefers-reduced-motion:reduce)");
@@ -3633,41 +4119,41 @@ function remember(id, o){                     // the chosen cover is saved, so i
   clearTimeout(saving); saving = setTimeout(async () => {
     const data = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(`url(${r.result})`); r.readAsDataURL(b); });
     const out = {...o}; if (o.blobs) { out.art = await data(o.blobs.art); out.mat = await data(o.blobs.mat); out.mask = await data(o.blobs.mask); delete out.blobs; }
-    try { localStorage.setItem("coverArt", JSON.stringify({id, out, v:3})); } catch {} }, 700);
+    try { localStorage.setItem("coverArt", JSON.stringify({id, out, v:4})); } catch {} }, 700);
 }
-const BIND = ["Hardback","Antique cords","Paperback","Stitched"];
-function binding(){ const v = store.get("bind:" + key), n = BIND.includes(v) ? v : "Hardback"; if (q("closed").dataset.binding !== n) q("closed").dataset.binding = n; press(q("bind"), n); }
+const chosen = (d, bind) => names.find(n => SETS[n][4] === bind && SETS[n].slice(0,4).join() === d.join()) || names.find(n => !SETS[n][4] && SETS[n].join() === d.join());
+const BIND = ["Hardback","Antique cords","Paperback","Stitched",...Object.keys(BOARD)];
+const bound = () => { const v = store.get("bind:" + key); return BIND.includes(v) ? v : "Hardback"; };
+const full = (d, n=bound()) => BOARD[n] ? [...d,n] : d;              // the new bindings are part of the picture itself
+function wear(n){ const el = q("closed"); if (el.dataset.binding === n) return; el.dataset.binding = n;
+  if (document.body.classList.contains("studio") && window.shot) { const home = shot.rect;            // re-read the lettering as it lies on the closed book
+    el.style.transition = "none"; document.body.classList.remove("studio"); snapFront(); document.body.classList.add("studio"); el.offsetWidth; el.style.transition = ""; shot.rect = home; } }
 function bindTiles(){
-  const c = COLOR[design()[1]], look = {
-    Hardback:`linear-gradient(90deg,#0009,#fff5 9%,#0005 18%,#0000 22%),${c}`,
-    "Antique cords":`repeating-linear-gradient(#0000 0 14%,#fff7 16%,#000a 21%,#0000 23%) left/24% 100% no-repeat,linear-gradient(90deg,#0007,#fff4 12%,#0005 24%,#0000 28%),${c}`,
-    Paperback:`linear-gradient(90deg,#0000 12%,#fff8 14%,#0005 16%,#0000 18%),linear-gradient(90deg,#0000 93%,#f6f1e4 93%),${c}`,
-    Stitched:`repeating-linear-gradient(#0000 0 17%,#f0e2bf 17% 20%) left/24% 100% no-repeat,linear-gradient(90deg,#0000 22%,#f0e2bf 22% 25%,#0000 25%),${c}`};
-  tiles(q("bind"), BIND, (i,n) => i.style.background = look[n], n => { store.set("bind:" + key, n); binding(); });
-  binding();
+  tiles(q("bind"), BIND, () => {}, n => { store.set("bind:" + key, n); dress(); ahead(); });
+  const d = design(); for (const b of q("bind").children) art(b.firstChild, [...d, b.dataset.n === "Hardback" ? "" : b.dataset.n]);
+  press(q("bind"), bound());
 }
 function dress(){
-  binding();
-  const d = design(), id = [...d,HQ].join(), el = q("closed"), ticket = ++asked;
+  const bind = bound(), d = design(), spec = full(d,bind), id = [...spec,HQ].join(), el = q("closed"), ticket = ++asked;
   { const h = el.querySelector("h2"), t = title || "Read To Me"; if (h.textContent !== t) h.textContent = t; h.classList.toggle("long", t.length > 12);
     const a = el.querySelector(".author"); if (a.textContent !== author) a.textContent = author; }
-  press(q("sets"), names.find(n => SETS[n].join() === d.join())); d.forEach((v,k) => press(q("p"+k), v));
+  press(q("sets"), chosen(d,bind)); d.forEach((v,k) => press(q("p"+k), v)); press(q("bind"), bind);
   const paint = o => { if (ticket !== asked) return;
     for (const k of ["art","mat","mask","hue","metal","foil"]) el.style.setProperty("--" + k, o[k]);
     el.style.setProperty("--titleface", d[3] === "Rules" ? "'Cormorant Garamond',serif" : "'IM Fell English',serif");
-    el.dataset.design = JSON.stringify(d); el.classList.add("dressed");
-    try { localStorage.setItem("coverLast", JSON.stringify([title || "Read To Me", el.style.getPropertyValue("--titleface"), author])); } catch {} };
+    el.dataset.design = JSON.stringify(d); el.classList.add("dressed"); wear(bind);
+    try { localStorage.setItem("coverLast", JSON.stringify([title || "Read To Me", el.style.getPropertyValue("--titleface"), author, bind])); } catch {} };
   const B = window.bookFaces;
   const put = (o,f) => { if (ticket !== asked) return; paint(o); if (f) B.apply(f); remember(id,o); };
   if (!el.classList.contains("dressed")) {                                 // first visit: a light copy at once, the sharp one right after
-    let have = made.has(id); try { const k = JSON.parse(localStorage.getItem("coverArt")); have ||= k?.v === 3 && k.id === id; } catch {}
-    if (have || noHelp) return put(cover(d)); }
-  const front = W => want(d,W,0).then(o => ready(o).then(() => o));
-  const whole = (W,F) => Promise.all([front(W), B?.get(d,F,0)]);
-  if (made.has(id) && (!B || B.peek(d,B.FINE))) return put(made.get(id), B?.peek(d,B.FINE));
+    let have = made.has(id); try { const k = JSON.parse(localStorage.getItem("coverArt")); have ||= k?.v === 4 && k.id === id; } catch {}
+    if (have || noHelp) return put(cover(spec)); }
+  const front = W => want(spec,W,0).then(o => ready(o).then(() => o));
+  const whole = (W,F) => Promise.all([front(W), B?.get(d,F,0,bind)]);
+  if (made.has(id) && (!B || B.peek(d,B.FINE,bind))) return put(made.get(id), B?.peek(d,B.FINE,bind));
   let sharp = false, proof = null;
   if (document.body.classList.contains("studio") && !noHelp) {             // a quick proof of the whole book first
-    const o = made.get([...d,SKETCH].join()), f = B?.peek(d,SKETCH);
+    const o = made.get([...spec,SKETCH].join()), f = B?.peek(d,SKETCH,bind);
     const show = (o,f) => { if (sharp || ticket !== asked) return; paint(o); if (f) B.apply(f); };
     if (o && (!B || f)) show(o,f); else proof = whole(SKETCH,SKETCH).then(([o,f]) => show(o,f));
   }
@@ -3681,11 +4167,11 @@ const MINI = (devicePixelRatio || 1) > 1 ? 180 : 140;
 function art(i, list){ const k = list.join(), done = made.get(k+","+MINI); i.dataset.want = k; if (done) return void (i.style.backgroundImage = done.art);
   want(list,MINI,1).then(o => { if (i.dataset.want === k) i.style.backgroundImage = o.art; }); }
 function build(){
-  tiles(q("sets"), names, () => {}, n => { keep(SETS[n]); swatches(); ahead(); });
+  tiles(q("sets"), names, () => {}, n => { const [a,b,c,e,bind] = SETS[n]; if (bind) store.set("bind:" + key, bind); keep([a,b,c,e]); swatches(); ahead(); });
   [Object.keys(MATS), Object.keys(COLOR), Object.keys(METAL), ENG].forEach((list,k) => tiles(q("p"+k), list, () => {}, n => set(k,n)));
   for (const b of q("sets").children) art(b.firstChild, SETS[b.dataset.n]);
 }
-const specOf = b => { const box = b.parentElement.id; if (box === "sets") return SETS[b.dataset.n]; const d = design(); d[+box[1]] = b.dataset.n; return d; };
+const specOf = b => { const box = b.parentElement.id, n = b.dataset.n; if (box === "bind") return full(design(),n); if (box === "sets") return SETS[n][4] ? SETS[n] : full(SETS[n]); const d = design(); d[+box[1]] = n; return full(d); };
 function swatches(){
   bindTiles();
   const d = design();
@@ -3693,7 +4179,7 @@ function swatches(){
   for (const b of q("p1").children) { const n = b.dataset.n; b.firstChild.style.background = `radial-gradient(circle at 32% 26%,#fff6,transparent 45%),radial-gradient(circle,${COLOR[n]} 55%,#0007 140%),${COLOR[n]}`; }
   for (const b of q("p2").children) { const m = METAL[b.dataset.n]; b.firstChild.style.background = !m ? `radial-gradient(circle,transparent 30%,#0008 36%,#fff5 44%,transparent 50%),${COLOR[d[1]]}` : `conic-gradient(from 210deg,${m[1]},${m[3]},${m[2]},${m[0]},${m[2]},${m[3]},${m[1]})`; }
   for (const b of q("p3").children) art(b.firstChild, [d[0],d[1],d[2],b.dataset.n]);
-  d.forEach((v,k) => press(q("p"+k), v)); press(q("sets"), names.find(n => SETS[n].join() === d.join()));
+  d.forEach((v,k) => press(q("p"+k), v)); press(q("sets"), chosen(d,bound()));
 }
 /* draw the choices you can see first, then the rest, before they are tapped */
 let later;
@@ -3702,25 +4188,25 @@ function ahead(wait=60){
     if (!dlg.open || noHelp || !dlg.classList.contains("cover")) return;
     for (const j of jobs.values()) if (!j.busy && j.pri > 1) jobs.delete(j.id);
     const B = noHelp ? null : window.bookFaces; B?.drop();
-    const view = dlg.getBoundingClientRect(), list = [...dlg.querySelectorAll("#sets button,#p0 button,#p1 button,#p2 button,#p3 button")].map(b => { const r = b.getBoundingClientRect();
+    const view = dlg.getBoundingClientRect(), list = [...dlg.querySelectorAll("#sets button,#bind button,#p0 button,#p1 button,#p2 button,#p3 button")].map(b => { const r = b.getBoundingClientRect();
       return [r.bottom > view.top && r.top < view.bottom, specOf(b)]; }).sort((a,b) => b[0]-a[0]);
     for (const [seen,d] of list) if (!made.has([...d,HQ].join())) want(d,SKETCH,seen ? 2 : 2.4);      // a quick proof of every choice first
     for (const [seen,d] of list.slice(0, phone ? 24 : 48)) want(d,HQ,seen ? 3 : 4);                  // then each one at full sharpness
     if (B) {                                                                             // spine and back for the same choices, and the other bindings
       const near = list.filter(x => x[0]).slice(0, phone ? 8 : 30);
-      for (const b of BIND) { B.get(design(), SKETCH, 2, b); B.get(design(), B.FINE, 3, b); }
+      for (const b of BIND) { B.get(design(), SKETCH, 2, b); if (!BOARD[b]) B.get(design(), B.FINE, 3, b); }
       for (const [,d] of near) B.get(d, SKETCH, 2.2);
       for (const [,d] of near.slice(0, phone ? 3 : 14)) B.get(d, B.FINE, 4);
     }
   }, wait);
 }
-const near = e => { const b = e.target.closest?.("#sets button,#p0 button,#p1 button,#p2 button,#p3 button"); if (b && !noHelp) { const d = specOf(b), p = e.type === "pointerdown" ? 0 : 1; want(d,SKETCH,p); want(d,HQ,p); window.bookFaces?.get(d,SKETCH,p); window.bookFaces?.get(d,window.bookFaces.FINE,1); } };
+const near = e => { const b = e.target.closest?.("#sets button,#bind button,#p0 button,#p1 button,#p2 button,#p3 button"); if (b && !noHelp) { const d = specOf(b), p = e.type === "pointerdown" ? 0 : 1, bn = b.parentElement.id === "bind" ? b.dataset.n : undefined; want(d,SKETCH,p); want(d,HQ,p); window.bookFaces?.get(d,SKETCH,p,bn); window.bookFaces?.get(d,window.bookFaces.FINE,1,bn); } };
 dlg.addEventListener("pointerdown", near); dlg.addEventListener("pointerover", near);
 dlg.addEventListener("scroll", () => ahead(200), {passive:true});
 const use = b => { if (b) { key = b.key; title = b.title; const a = String(b.meta_?.author || "").trim(); author = a && "—" + a; return dress(); } };
 const show0 = show; show = b => { const r = show0(b); use(b); return r; };
 const saved0 = openSaved; openSaved = b => { use(b); return saved0(b); };
-try { const k = JSON.parse(localStorage.getItem("coverArt")); if (k?.v === 3) made.set(k.id, k.out); } catch {}
+try { const k = JSON.parse(localStorage.getItem("coverArt")); if (k?.v === 4) made.set(k.id, k.out); } catch {}
 const boot = () => { const first = dress();
   lastBook().then(use).catch(() => {}).then(() => Promise.all(["--art","--mat"].map(k => { const im = new Image(); im.src = q("closed").style.getPropertyValue(k).slice(4,-1); return im.decode().catch(() => {}); })))
     .then(() => Promise.race([Promise.all([first, document.fonts.ready]), new Promise(ok => setTimeout(ok, 4000))])).then(() => { document.documentElement.classList.add("ready"); setTimeout(() => window.paperReady(), 1300); }); };
@@ -3883,6 +4369,11 @@ body.viewing #closed .scene,body.viewing #covmsg{visibility:hidden}
 #closed.open #fold{opacity:1;transition:opacity .2s linear .5s}
 #closed.closing #fold{transform:translateZ(16px);transition:opacity .06s linear .57s,transform .2s linear}
 #closed.gliding #fold,#closed.snap:not(.open) #fold{visibility:hidden}
+/* iPhone: its engine can draw the cover's boxes through the back of the opened cover, so the front is switched off whenever it faces away */
+#closed .lid .face.front{transition:visibility 0s linear .55s}   /* .55s: the moment the turning cover is edge-on */
+#closed.open .lid .face.front{visibility:hidden}
+#closed.snap .lid .face.front{transition:none}
+@media(prefers-reduced-motion:reduce){#closed .lid .face.front{transition:none}}
 #closed .face.inside{clip-path:inset(-8px 1.5px -8px -8px)}   /* leaves the fold to the page, not the leather */
 .open #bulge{width:calc(var(--bw)*var(--sp));transform:translateZ(-14px);opacity:0;transition:transform .2s ease,width 0s,opacity .2s linear .62s}
 #viewer .f.spine{overflow:visible;display:block;background:none;transform-style:preserve-3d;backface-visibility:visible;-webkit-backface-visibility:visible}
@@ -3920,6 +4411,36 @@ body.viewing #closed .scene,body.viewing #covmsg{visibility:hidden}
 #viewer .f.front{inset:0!important}
 #viewer .solid{will-change:auto!important}
 #closed.dressed .face h2{animation:none!important;background-position:50% 0!important}
+/* ---------- the newer bindings: same book, same light ---------- */
+#closed[data-binding="Raised bands"]{--sp:.036}#closed[data-binding="Coptic stitch"],#closed[data-binding="Japanese stab"]{--sp:.014}#closed[data-binding="Limp vellum"],#closed[data-binding="Yapp edges"]{--sp:.016}#closed[data-binding=Treasure]{--sp:.032}
+#closed[data-binding="Limp vellum"] .face.front,#closed[data-binding="Limp vellum"] .board{border-radius:3px 16px 16px 3px}
+#closed:is([data-binding="Quarter leather"],[data-binding="Half leather"],[data-binding="Three-quarter leather"],[data-binding="Raised bands"],[data-binding="Metal corners"],[data-binding="Japanese stab"],[data-binding="Coptic stitch"],[data-binding="Long stitch"],[data-binding="Belgian stitch"],[data-binding="Yapp edges"],[data-binding="Limp vellum"],[data-binding="Treasure"]) :is(#viewer .wrap,#bulge)::before{display:none}
+#closed[data-binding="Quarter leather"] .face :is(h2,.author){translate:calc(var(--bw)*0.077) 0;max-width:calc(var(--bw)*0.608)}
+#closed[data-binding="Quarter leather"] .face :is(.plate,.covbtns){left:calc(var(--bw)*0.077);max-width:min(270px,calc(var(--bw)*0.658))}
+#closed[data-binding="Half leather"] .face :is(h2,.author){translate:calc(var(--bw)*0.083) 0;max-width:calc(var(--bw)*0.634);scale:0.94}
+#closed[data-binding="Half leather"] .face :is(.plate,.covbtns){left:calc(var(--bw)*0.083);max-width:min(270px,calc(var(--bw)*0.646))}
+#closed[data-binding="Three-quarter leather"] .face :is(h2,.author){translate:calc(var(--bw)*0.108) 0;max-width:calc(var(--bw)*0.615);scale:0.86}
+#closed[data-binding="Three-quarter leather"] .face :is(.plate,.covbtns){left:calc(var(--bw)*0.108);max-width:min(270px,calc(var(--bw)*0.579))}
+#closed[data-binding="Raised bands"] .face :is(h2,.author){translate:calc(var(--bw)*0.042) 0;max-width:calc(var(--bw)*0.688)}
+#closed[data-binding="Raised bands"] .face :is(.plate,.covbtns){left:calc(var(--bw)*0.042);max-width:min(270px,calc(var(--bw)*0.738))}
+#closed[data-binding="Metal corners"] .face :is(h2,.author){translate:calc(var(--bw)*0.000) 0;max-width:calc(var(--bw)*0.721)}
+#closed[data-binding="Metal corners"] .face :is(.plate,.covbtns){left:calc(var(--bw)*0.000);max-width:min(270px,calc(var(--bw)*0.771))}
+#closed[data-binding="Japanese stab"] .face :is(h2,.author){translate:calc(var(--bw)*0.052) 0;max-width:calc(var(--bw)*0.650)}
+#closed[data-binding="Japanese stab"] .face :is(.plate,.covbtns){left:calc(var(--bw)*0.052);max-width:min(270px,calc(var(--bw)*0.700))}
+#closed[data-binding="Coptic stitch"] .face :is(h2,.author){translate:calc(var(--bw)*0.040) 0;max-width:calc(var(--bw)*0.675)}
+#closed[data-binding="Coptic stitch"] .face :is(.plate,.covbtns){left:calc(var(--bw)*0.040);max-width:min(270px,calc(var(--bw)*0.725))}
+#closed[data-binding="Long stitch"] .face :is(h2,.author){translate:calc(var(--bw)*0.054) 0;max-width:calc(var(--bw)*0.646)}
+#closed[data-binding="Long stitch"] .face :is(.plate,.covbtns){left:calc(var(--bw)*0.054);max-width:min(270px,calc(var(--bw)*0.696))}
+#closed[data-binding="Belgian stitch"] .face :is(h2,.author){translate:calc(var(--bw)*0.048) 0;max-width:calc(var(--bw)*0.667)}
+#closed[data-binding="Belgian stitch"] .face :is(.plate,.covbtns){left:calc(var(--bw)*0.048);max-width:min(270px,calc(var(--bw)*0.717))}
+#closed[data-binding="Yapp edges"] .face :is(h2,.author){translate:calc(var(--bw)*-0.017) 0;max-width:calc(var(--bw)*0.713)}
+#closed[data-binding="Yapp edges"] .face :is(.plate,.covbtns){left:calc(var(--bw)*-0.017);max-width:min(270px,calc(var(--bw)*0.762))}
+#closed[data-binding="Limp vellum"] .face :is(h2,.author){translate:calc(var(--bw)*0.008) 0;max-width:calc(var(--bw)*0.688)}
+#closed[data-binding="Limp vellum"] .face :is(.plate,.covbtns){left:calc(var(--bw)*0.008);max-width:min(270px,calc(var(--bw)*0.738))}
+#closed[data-binding="Treasure"] .face :is(h2,.author){translate:calc(var(--bw)*-0.021) 0;max-width:calc(var(--bw)*0.616);scale:0.9}
+#closed[data-binding="Treasure"] .face :is(.plate,.covbtns){left:calc(var(--bw)*-0.021);max-width:min(270px,calc(var(--bw)*0.604))}
+/* a wider studio gives the sixteen bindings room */
+@media(min-width:701px){#look.cover{width:420px}body.studio #closed{right:420px}}
 /* a rounded shoulder where the spine turns into the front */
 #closed.dressed .face.front{border-radius:5px 12px 12px 5px;box-shadow:inset 7px 0 7px -5px #ffffff38,inset 16px 0 14px -11px #0007,inset 0 0 18px #0006,inset -3px 0 3px #fff2}
 #closed[data-binding=Paperback].dressed .face.front{border-radius:2px 4px 4px 2px;box-shadow:inset 6px 0 7px -5px #ffffff30,inset 0 0 10px #0003}
@@ -4180,9 +4701,10 @@ const draw = (...a) => window.coverTools.draw(...a), engrave = (...a) => window.
 const closed = document.getElementById("closed"), coarse = matchMedia("(pointer:coarse)").matches, W = (devicePixelRatio || 1) > 1 && (navigator.deviceMemory || 8) >= 4 && !coarse ? 960 : 720, H = W*690/480|0;
 const canvas = (w,h) => Object.assign(document.createElement("canvas"), {width:w, height:h});
 let done = "", timer, turn = 0;
-const SP = {"Antique cords":.034, Stitched:.018, Paperback:.008};
+const SP = {"Antique cords":.034, Stitched:.018, Paperback:.008, "Raised bands":.036, "Coptic stitch":.014, "Japanese stab":.014, "Limp vellum":.016, "Yapp edges":.016, Treasure:.032};
 /* the spine gets its own fine grid: more pixels than the screen shows, as wide as its curve really is */
 const FINE = (devicePixelRatio || 1) > 1 && (navigator.deviceMemory || 8) >= 4 && !coarse ? 960 : 720;
+const {BOARD, BANDS, hideTone, fitTooling} = window.coverTools;
 function spineFace(d, title, face, binding, mat, F){
   const D = binding === "Paperback" ? .11 : .19, b = SP[binding] || .028, pt = i => [D*(1-Math.cos(Math.PI*i/10))/2, b*Math.sin(Math.PI*i/10)];
   let arc = 0; for (let i = 0; i < 10; i++) { const [x0,z0] = pt(i), [x1,z1] = pt(i+1); arc += Math.hypot(x1-x0, z1-z0); }
@@ -4191,23 +4713,30 @@ function spineFace(d, title, face, binding, mat, F){
   g.fillStyle = "#fff";
   const rule = (y,t) => g.fillRect(0, y - t/2, SW, t), diamond = (y,r) => { g.beginPath(); g.moveTo(SW/2,y-r*1.5); g.lineTo(SW/2+r,y); g.lineTo(SW/2,y+r*1.5); g.lineTo(SW/2-r,y); g.fill(); };
   const plain = binding === "Paperback", cords = binding === "Antique cords";
-  if (d[3] !== "None") {
+  const added = BOARD[binding] ? binding : "", quiet = ["Japanese stab","Coptic stitch","Long stitch","Belgian stitch","Limp vellum"].includes(added);
+  const hide = /leather/.test(added) || added === "Long stitch", banded = /leather/.test(added) || added === "Raised bands";
+  if (banded) for (const b of BANDS) { const y = H*b/690, half = 9*u;              // raised bands, level with those on the boards
+    for (let k = -half*2|0; k <= half*2; k++) if (y+k >= 0 && y+k < H) lift[y+k|0] = Math.max(0, Math.cos(k/half*Math.PI/4))*8;
+    rule(y - half*2.3, 1.6*u); rule(y + half*2.3, 1.6*u); }
+  if (added && !banded && !quiet && d[3] !== "None") for (const y of [H*(added === "Treasure" ? 130 : 70)/690, H*(added === "Treasure" ? 560 : 620)/690]) { rule(y, 3*u); rule(y + 8*u, 1.3*u); }
+  if (d[3] !== "None" && !added) {
     for (const y of [H*16/690, H*674/690]) { rule(y, 4*u); rule(y + (y < H/2 ? 7*u : -7*u), 1.5*u); }
     if (!plain) for (const at of [.13,.79,.89]) { const y = H*at, half = (cords ? 8 : 5)*u;
       for (let k = -half*2|0; k <= half*2; k++) if (y+k >= 0 && y+k < H) lift[y+k|0] = Math.max(0, Math.cos(k/half*Math.PI/4))*(cords ? 9 : 5);
       rule(y - half*2.3, 1.6*u); rule(y + half*2.3, 1.6*u); }
     for (const at of [.075,.84,.938]) { diamond(H*at, 7*u); for (const s of [-1,1]) { g.beginPath(); g.arc(SW/2 + s*19*u, H*at, 2.6*u, 0, 7); g.fill(); } }
   }
-  g.save(); g.translate(SW/2, H*.46); g.rotate(Math.PI/2); g.textAlign = "center"; g.textBaseline = "middle";
-  let size = 40*u, text = title; const room = H*.56, font = () => g.font = `700 ${size}px ${face}`;
+  g.save(); if (quiet) g.globalAlpha = 0; g.translate(SW/2, H*.46); g.rotate(Math.PI/2); g.textAlign = "center"; g.textBaseline = "middle";
+  let size = 40*u, text = title; const room = H*(banded ? .5 : .56), font = () => g.font = `700 ${size}px ${face}`;
   font(); while (g.measureText(text).width > room && size > 26*u) { size -= u; font(); }
   if (g.measureText(text).width > room) { while (text && g.measureText(text + "…").width > room) text = text.slice(0,-1); text += "…"; }
   g.fillText(text, 0, 0); g.restore();
-  return {SW, H, ref:F, key:["spine",title,face,binding,d[3],mat].join(), mask, lift, x0: croc ? 253 - arc*240 : -arc*480};
+  return {SW, H, ref:F, key:["spine",title,face,binding,d[3],mat].join(), mask, lift, x0: croc ? 253 - arc*240 : -arc*480, bind:added || undefined, mat:hide ? "Leather" : undefined, tone:hide ? hideTone(d[1]) : undefined};
 }
-function backFace(d, F){
-  const H = F*690/480|0, mask = canvas(F,H), g = mask.getContext("2d"); g.translate(F,0); g.scale(-1,1); g.drawImage(engrave(d[3],F), 0, 0);
-  return {H, ref:F, key:"back"+d[3], mask, hinge:453};
+function backFace(d, F, binding){
+  const added = BOARD[binding] ? binding : "", H = F*690/480|0, mask = canvas(F,H), g = mask.getContext("2d"); g.translate(F,0); g.scale(-1,1);
+  const tooling = engrave(d[3],F); g.drawImage(added ? fitTooling(tooling,added,F) : tooling, 0, 0);
+  return {H, ref:F, key:"back"+d[3]+added, mask, hinge:453, bind:added || undefined, back:true};
 }
 const link = c => new Promise(ok => c.toBlob(b => ok(URL.createObjectURL(b)), "image/jpeg", .95));
 function faceHelper(){
@@ -4264,13 +4793,14 @@ function trim(){
 const faceOf = d => d[3] === "Rules" ? "'Cormorant Garamond',serif" : "'IM Fell English',serif";
 const nameOf = () => closed.querySelector(".scene .face h2").textContent;
 const idOf = (d, binding) => [d, nameOf(), binding].join();
-function get(d, F, pri, binding = closed.dataset.binding || "Hardback"){
+function get(d, F, pri, binding = d[4] || closed.dataset.binding || "Hardback"){
+  d = d.slice(0,4);
   const id = idOf(d,binding) + "@" + F, title = nameOf(), face = faceOf(d), design = [...d];
-  const keys = ["back," + design + "@" + F, "spine," + id];
+  const keys = ["back," + design + (BOARD[binding] ? "," + binding : "") + "@" + F, "spine," + id];
   if (sets.has(id) && !keys.every(k => parts.has(k))) sets.delete(id);
   if (pri === 0) for (const t of tasks) if (t.pri === 0 && !keys.includes(t.key)) t.pri = 3;      // an older tap can wait
   const made = sets.get(id);
-  const back = part(keys[0], design, pri, () => [F, backFace(design, F)]);
+  const back = part(keys[0], design, pri, () => [F, backFace(design, F, binding)]);
   const spine = part(keys[1], design, pri, () => { const sf = spineFace(design, title, face, binding, design[0], F); return [sf.SW, sf]; });
   if (made) return made.done;
   const s = {keys}; sets.set(id,s);
@@ -4280,7 +4810,7 @@ function get(d, F, pri, binding = closed.dataset.binding || "Hardback"){
     s.out = {id:idOf(design,binding), back:b.url, spine:sp.url, rim:await edge(sp.url, binding)}).then(o => { free(); return o; }, e => { free(); sets.delete(id); throw e; });
   return s.done;
 }
-const peek = (d, F) => sets.get(idOf(d, closed.dataset.binding || "Hardback") + "@" + F)?.out;
+const peek = (d, F, binding = closed.dataset.binding || "Hardback") => sets.get(idOf(d.slice(0,4), binding) + "@" + F)?.out;
 function apply(f){                               // spine, back and closed edge change in one step
   turn++; done = f.id; shownUrls = [f.back, f.spine];
   const st = closed.style; st.setProperty("--backart", `url(${f.back})`); st.setProperty("--spine", `url(${f.spine})`); st.setProperty("--rim", `url(${f.rim})`); closed.classList.add("faced");
