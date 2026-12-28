@@ -2089,6 +2089,7 @@ const cover3 = {
       const to = this.sheets(), grow = to ? this.morph(to, 1000) : [];
       await turnDone(grow);
       document.body.classList.add("lift");                 // the reading page is now exactly underneath the paper
+      ink();                                               // the writing returns: without this a phone's first page stayed blank
       const words = [...turnFade([this.el.querySelector(".scene")], 1, 0, 500), ...turnFade(turnChrome(), 0, 1, 500)];
       ribbons(); await turnDone(words);
       this.el.hidden = true; c.remove("open"); document.body.classList.remove("lift","turning"); [...grow, ...words].forEach(a => a.cancel()); return;
@@ -2304,34 +2305,55 @@ const CRYSTALS = [
   d => { d.bar(0,0,0,-78,8,5); d.hexAt(0,-86,15); d.hexAt(0,-86,7); d.pair(0,-48,17,4,(s) => d.hexAt(s*17*.866,-48-8.5,8)); d.hex(27); d.hex(13); d.bar(0,-27,15.6,-45,3,2); d.bar(0,-27,-15.6,-45,3,2); },   // plate-tipped arms
   d => { d.bar(0,0,0,-100,6,1.5); d.pair(0,-24,20,4.5); d.pair(0,-45,27,4.5,s => d.twig(s,0,-45,15,9)); d.pair(0,-64,22,4); d.pair(0,-82,12,3); d.hex(24); d.line(0,-24,20.8,-12); },   // simple stellar dendrite
   d => { d.bar(0,0,0,-86,7,5); d.gem(0,-90,8,13); d.pair(0,-55,24,6,s => d.gem(s*24*.866,-67,5,9)); d.turn(Math.PI/6, () => { d.gem(0,-46,7,15); d.bar(0,-12,0,-34,3,3); }); d.hex(14); } ];   // diamond-tipped, with diamonds between
-const SNOWHUE = [["#f2fbff","#a9dcff"],["#d6f2ff","#6fc6ff"],["#c9f7ff","#59d8f5"],["#dfe4ff","#97a8ff"]];
 let snowSprites;
-const crystal = (shape, [edge, fill]) => sprite(118, 2, g => {
-  const trace = pts => { g.beginPath(); pts.forEach(([x,y],i) => i ? g.lineTo(x,y) : g.moveTo(x,y)); g.closePath(); };
-  let ice;
+/* clear ice: the same eight habits, each traced as a shape and its ridges, then lit like glass from its own thickness */
+const boxBlur = (src,n,r) => { let a = src, b = new Float32Array(n*n);
+  for (const [step,row] of [[1,n],[n,1]]) { const d = 2*r+1;
+    for (let j = 0; j < n; j++) { const o = j*row; let s = 0; for (let i = -r; i <= r; i++) s += a[o + Math.max(0,i)*step];
+      for (let i = 0; i < n; i++) { b[o+i*step] = s/d; s += a[o + Math.min(n-1,i+r+1)*step] - a[o + Math.max(0,i-r)*step]; } }
+    a = b; b = new Float32Array(n*n); }
+  return a; };
+const crystal = (shape, n, turn) => {
+  const sheet = () => { const c = layer(n,n), g = c.getContext("2d", {willReadFrequently:true}); g.scale(n/236,n/236); g.translate(118,118); g.lineCap = g.lineJoin = "round"; g.strokeStyle = g.fillStyle = "#fff"; return [c,g]; };
+  const [, body] = sheet(), [, ridge] = sheet();
+  const trace = (g,pts) => { g.beginPath(); pts.forEach(([x,y],i) => i ? g.lineTo(x,y) : g.moveTo(x,y)); g.closePath(); };
+  const stroke = (x,y,a,b,lw) => { ridge.lineWidth = lw; ridge.beginPath(); ridge.moveTo(x,y); ridge.lineTo(a,b); ridge.stroke(); };
   const d = {
-    poly: pts => { trace(pts); g.fillStyle = ice; g.fill(); g.strokeStyle = edge; g.lineWidth = 1.7; g.stroke(); },
-    line: (x,y,a,b,lw=1.1) => { g.strokeStyle = "#ffffffd0"; g.lineWidth = lw; g.beginPath(); g.moveTo(x,y); g.lineTo(a,b); g.stroke(); },
+    poly: pts => { trace(body,pts); body.fill(); body.lineWidth = 1.2; body.stroke(); },
+    line: (x,y,a,b,lw=1.1) => stroke(x,y,a,b,lw*1.3),
     bar: (x,y,a,b,w0,w1) => { const L = Math.hypot(a-x,b-y), nx = -(b-y)/L/2, ny = (a-x)/L/2;
-      d.poly([[x+nx*w0,y+ny*w0],[a+nx*w1,b+ny*w1],[a,b-0],[a-nx*w1,b-ny*w1],[x-nx*w0,y-ny*w0]]); d.line(x,y,a,b,.9); },
+      d.poly([[x+nx*w0,y+ny*w0],[a+nx*w1,b+ny*w1],[a,b],[a-nx*w1,b-ny*w1],[x-nx*w0,y-ny*w0]]); d.line(x,y,a,b,.9); },
     blade: (x,y,a,b,wide) => { const L = Math.hypot(a-x,b-y), ux = (a-x)/L, uy = (b-y)/L, at = (f,s) => [x+ux*L*f - uy*wide*s/2, y+uy*L*f + ux*wide*s/2];
       d.poly([[x,y],at(.42,.8),at(.72,1),at(1,0),at(.72,-1),at(.42,-.8)]); d.line(x,y,a,b); d.line(...at(.5,0),...at(.72,.7),.7); d.line(...at(.5,0),...at(.72,-.7),.7); },
     pair: (x,y,len,wide,more) => { for (const s of [-1,1]) { const a = x+s*len*.866, b = y-len*.5; wide > 6 ? d.blade(x,y,a,b,wide) : d.bar(x,y,a,b,wide,wide*.3); more?.(s); } },
-    twig: (s,x,y,along,len) => { const a = x+s*along*.866, b = y-along*.5; if (len < 2) return; d.bar(a,b,a,b-len,1.5,.4); d.bar(a,b,a+s*len*.866,b+len*.5,1.5,.4); },
+    twig: (s,x,y,along,len) => { const a = x+s*along*.866, b = y-along*.5; if (len < 2) return; d.bar(a,b,a,b-len,1.8,.6); d.bar(a,b,a+s*len*.866,b+len*.5,1.8,.6); },
     hexAt: (x,y,r) => d.poly(Array.from({length:6}, (_,i) => [x + Math.sin(i*Math.PI/3)*r, y - Math.cos(i*Math.PI/3)*r])),
     gem: (x,y,a,b) => { d.poly([[x,y-b],[x+a,y],[x,y+b],[x-a,y]]); d.line(x,y-b,x,y+b,.7); },
-    turn: (q,f) => { g.save(); g.rotate(q); f(); g.restore(); },
+    turn: (q,f) => { body.save(); ridge.save(); body.rotate(q); ridge.rotate(q); f(); body.restore(); ridge.restore(); },
     hex: () => {} };
   const hexes = [];
-  d.hex = r => hexes.push(r);                     // the centre is laid on top after the arms
-  g.shadowColor = fill; g.shadowBlur = 9;
-  for (let k = 0; k < 6; k++) { g.save(); g.rotate(k*Math.PI/3); ice = g.createLinearGradient(-20,0,20,-90); ice.addColorStop(0,fill+"30"); ice.addColorStop(.5,fill+"99"); ice.addColorStop(1,edge+"50");
-    hexes.length = 0; shape(d); g.restore(); }
-  g.shadowBlur = 0;
-  for (const r of hexes) { ice = g.createRadialGradient(-r*.3,-r*.3,0,0,0,r); ice.addColorStop(0,edge+"b0"); ice.addColorStop(1,fill+"55"); d.hexAt(0,0,r);
-    for (let k = 0; k < 6; k++) d.line(0,0,Math.sin(k*Math.PI/3)*r,-Math.cos(k*Math.PI/3)*r,.6); }
-});
-const snowArt = () => snowSprites ||= CRYSTALS.map(shape => SNOWHUE.map(hue => crystal(shape, hue)));
+  d.hex = r => hexes.push(r);
+  for (let k = 0; k < 6; k++) { for (const g of [body,ridge]) { g.save(); g.rotate(k*Math.PI/3); } hexes.length = 0; shape(d); body.restore(); ridge.restore(); }
+  for (const r of hexes) { d.hexAt(0,0,r); ridge.lineWidth = 1.2; trace(ridge, Array.from({length:6}, (_,i) => [Math.sin(i*Math.PI/3)*r*.93, -Math.cos(i*Math.PI/3)*r*.93])); ridge.stroke(); }
+  const alphaOf = g => { const p = g.getImageData(0,0,n,n).data, a = new Float32Array(n*n); for (let i = 0; i < n*n; i++) a[i] = p[i*4+3]/255; return a; };
+  const m = alphaOf(body), rd = alphaOf(ridge), u = n/360;
+  const wide = boxBlur(boxBlur(m,n,Math.round(6*u)),n,Math.round(4*u)), tight = boxBlur(m,n,Math.max(1,Math.round(2*u))), vein = boxBlur(rd,n,1);
+  const height = new Float32Array(n*n); for (let i = 0; i < n*n; i++) height[i] = (wide[i]*5 + tight[i]*2.6 + vein[i]*m[i]*1.5)*u;
+  const out = layer(n,n), og = out.getContext("2d"), img = og.createImageData(n,n), p = img.data;
+  const lit = a => { const x = Math.cos(a)*.62, y = Math.sin(a)*.62, z = .78, l = Math.hypot(x,y,z+1); return [x/l, y/l, (z+1)/l]; };
+  const L1 = lit(-2.2 + turn), L2 = lit(.75 + turn), L3 = lit(2.9 + turn);
+  for (let y = 1; y < n-1; y++) for (let x = 1; x < n-1; x++) { const i = y*n+x, a = m[i]; if (a < .01) continue;
+    let nx = (height[i-1] - height[i+1])*1.5, ny = (height[i-n] - height[i+n])*1.5, nz = 1; const l = Math.hypot(nx,ny,nz); nx /= l; ny /= l; nz /= l;
+    const spec = L => Math.pow(Math.max(0, nx*L[0] + ny*L[1] + nz*L[2]), 26);
+    const slope = 1 - nz, s = Math.min(1, spec(L1)*slope*9 + spec(L2)*slope*6 + spec(L3)*slope*3), away = Math.max(0, nx*.6 + ny*.8), toward = Math.max(0, -nx*.6 - ny*.8);
+    const rim = Math.min(1, slope*2.1), glow = Math.min(1, s + toward*.85 + Math.pow(rim,3)*.45 + vein[i]*.38);
+    const sheen = Math.max(0, Math.sin((x*.8 + y*.55)/n*11 + turn*4));           // bands of light sliding through the clear body
+    let r = 160 + 95*glow - 96*away + sheen*22, gr = 204 + 51*glow - 72*away + sheen*16, b = 240 + 15*glow - 30*away;
+    r += Math.max(0,nx)*slope*120; gr += Math.max(0,ny)*slope*40; b += Math.max(0,-nx)*slope*60;      // a breath of colour where the light splits
+    const alpha = a*Math.min(1, .2 + rim*.55 + s*.9 + vein[i]*.36 + toward*.5 + sheen*.12);
+    p[i*4] = r; p[i*4+1] = gr; p[i*4+2] = b; p[i*4+3] = alpha*255; }
+  og.putImageData(img,0,0); return out; };
+const snowArt = () => snowSprites ||= CRYSTALS.map(shape => [0,.9].map(turn => crystal(shape, innerWidth < 700 ? 300 : 380, turn)));
 /* [what, x, y, size, tilt] on a 390 square that repeats */
 const XMAS = [["tree",48,45,1.3],["bauble",175,60,1.2],["cane",75,180,1.1,18],["star",200,185,1.5],["flake",125,115,.9],["dot",235,120,1],["dot",20,120,.8],["dot",140,230,1],["dot",110,20,.8],
   ["team",95,325,1.05],["cap",325,55,1.25,-10],["green",325,160,1.1,8],["deer",318,258,.9],["blue",215,330,1,-10],["cap",335,345,1,12]];
@@ -2550,26 +2572,6 @@ void main(){vec2 p=(gl_FragCoord.xy-.5*R)/R.y;float t=T*.012;
     float pulse=.75+.25*sin(T*(.7+k*.2)+k*2.),l=length(d);
     c+=mix(vec3(.6,.75,1.),vec3(1.,.8,.6),H(vec2(k,9.)))*pulse*(.0022/(l+.002)*smoothstep(.12,0.,l)+.5*exp(-abs(d.x)*900.-abs(d.y)*28.)+.5*exp(-abs(d.y)*900.-abs(d.x)*28.));}
   c=c/(1.+c*.35);c+=(H(gl_FragCoord.xy)-.5)/255.;gl_FragColor=vec4(pow(c,vec3(.82))*1.22,1);}`);
-const forestAir = painted(`
-void main(){vec2 uv=gl_FragCoord.xy/R;float a=R.x/R.y;vec2 p=vec2(uv.x*a,uv.y);
-  vec3 fog=mix(vec3(.035,.09,.085),vec3(.10,.22,.23),smoothstep(.15,.75,uv.y));
-  vec3 c=mix(fog,vec3(.015,.045,.085),smoothstep(.7,1.,uv.y));
-  vec2 m=p-vec2(a*.8,.88);c+=vec3(.55,.7,.75)*exp(-length(m)*5.)*.45;
-  float shaft=N(vec2((p.x+p.y*.45)*7.,T*.07))*N(vec2((p.x+p.y*.45)*19.,T*.11));
-  c+=vec3(.12,.22,.22)*shaft*smoothstep(.1,.9,uv.y);
-  float leaves=F(p*9.+vec2(sin(T*.3)*.08,0));c=mix(c,vec3(.008,.025,.022),smoothstep(.45,.62,leaves+(uv.y-.82)*1.3));
-  for(int k=0;k<4;k++){float f=float(k),n=13.-f*2.6,x=p.x*n+f*7.3,i=floor(x),h=H(vec2(i,f));
-    float centre=.25+.5*H(vec2(i,f+5.)),wid=(.04+.09*h)*(.6+f*.22);
-    float bend=(N(vec2(i,p.y*2.+f))-.5)*.18;
-    float d=abs(fract(x)-centre-bend)-wid*(1.+.9*exp(-(p.y-.04*f)*14.));
-    float bark=F(vec2(fract(x)*26.+i,p.y*9.));
-    vec3 trunk=mix(fog*.62,vec3(.006,.012,.01),f/3.)+vec3(.03,.05,.045)*smoothstep(.45,.8,bark)*(f/3.);
-    trunk+=vec3(.08,.15,.15)*smoothstep(-.03,0.,d)*step(centre,fract(x)-bend)*(1.-f*.2);
-    if(h>.22)c=mix(c,trunk,smoothstep(.012,-.012,d));
-    float ground=.2-f*.055+.05*F(vec2(p.x*3.+f*4.,f));
-    c=mix(c,mix(fog*.5,vec3(.004,.014,.01),f/3.),smoothstep(.008,-.008,p.y-ground));
-    c=mix(c,fog,.16*(1.-f/3.)*smoothstep(.35,.8,F(vec2(p.x*2.-T*.02*(f+1.),p.y*5.))) *smoothstep(.55,.05,p.y));}
-  c*=1.-.35*pow(length(uv-.5),2.);c+=(H(gl_FragCoord.xy)-.5)/255.;gl_FragColor=vec4(c,1);}`);
 const pondWater = painted(`
 float cells(vec2 p,out float id){vec2 i=floor(p),f=fract(p);float a=8.,b=8.;id=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(x,y),q=o+H2(i+o)-f;float d=dot(q,q);if(d<a){b=a;a=d;id=H(i+o+3.);}else if(d<b)b=d;}return sqrt(b)-sqrt(a);}
 float web(vec2 p){float t=T*.35,v=0.;p+=vec2(F(p*.9+t*.3),F(p*.9-t*.25))*1.1;v=abs(N(p*1.7+t)-N(p*1.7-t+4.));return pow(1.-clamp(v*2.6,0.,1.),7.);}
@@ -2587,21 +2589,100 @@ const SCENES = {
   "Nebula": (g,w,h) => { const shoot = {at:6}; return t => { nebulaSky(g,w,h,t);
     let a = t - shoot.at; if (a > 1.1 || a < -20) { Object.assign(shoot, {at:t + 7 + Math.random()*9, x:Math.random()*w*.8, y:Math.random()*h*.5}); a = -1; }
     if (a > 0) { const x = shoot.x + a*w*.3, y = shoot.y + a*h*.16, s = g.createLinearGradient(x,y,x-90,y-48); s.addColorStop(0,`rgba(255,255,255,${Math.sin(a*2.85)})`); s.addColorStop(1,"rgba(160,200,255,0)"); g.strokeStyle = s; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x,y); g.lineTo(x-90,y-48); g.stroke(); } }; },
-  "Fireflies": (g,w,h) => {
-    const rnd = (a,b) => a + Math.random()*(b-a), dot = document.createElement("canvas"); dot.width = dot.height = 64;
-    const q = dot.getContext("2d"), s = q.createRadialGradient(32,32,0,32,32,32); [[0,"#fffff2"],[.08,"#f4ff9a"],[.25,"#b9e83a66"],[1,"#7ac02000"]].forEach(c => s.addColorStop(...c)); q.fillStyle = s; q.fillRect(0,0,64,64);
-    const flies = Array.from({length:Math.round(Math.min(110, w*h/9000))}, () => ({x:rnd(0,w), y:rnd(h*.35,h), vx:0, vy:0, p:rnd(0,7), z:Math.random()**2}));
-    const grass = Array.from({length:Math.round(w/3)}, () => [rnd(0,w), rnd(14,70), rnd(-18,18), rnd(0,7)]);
+  "Fireflies": (g,w,h) => {                  // a moonlit clearing: four depths of trees and mist, ferns in front, fireflies between them
+    const u = Math.max(.17, h/812), mx = w*.72, my = h*.17;
+    const blend = (a,b,q) => `rgb(${a.map((v,i) => Math.round(v + (b[i]-v)*q)).join(",")})`;
+    const HAZE = [58,92,92], NIGHT = [2,7,6];
+    const mist = (q,y,tall,a) => { for (let x = -60*u; x < w + 120*u; x += R(90,170)*u) { const rx = R(120,260)*u, ry = tall*R(.6,1.2);
+      q.save(); q.translate(x, y + R(-14,14)*u); q.scale(1, ry/rx); q.fillStyle = radial(q,0,0,rx,`rgba(122,166,166,${a})`,"rgba(122,166,166,0)"); q.fillRect(-rx,-rx,rx*2,rx*2); q.restore(); } };
+    const clump = colour => sprite(40, 3, q => { q.fillStyle = colour;
+      for (let i = 0; i < 150; i++) { const a = R(0,7), d = Math.pow(Math.random(),.7)*34, x = Math.cos(a)*d, y = Math.sin(a)*d*.72; q.beginPath(); q.ellipse(x, y, R(2,5.2), R(.9,2.1), R(-1.2,1.2), 0, TAU); q.fill(); } });
+    const leaves = (q,img,x,y,r) => { q.save(); q.translate(x,y); q.rotate(R(-.5,.5)); q.drawImage(img,-r,-r,r*2,r*2); q.restore(); };
+    const limb = (q,x,y,a,len,thick,depth,colour) => { const ex = x + Math.cos(a)*len, ey = y + Math.sin(a)*len, cx = x + Math.cos(a-.25)*len*.55, cy = y + Math.sin(a-.25)*len*.55;
+      q.strokeStyle = colour; q.lineWidth = thick; q.beginPath(); q.moveTo(x,y); q.quadraticCurveTo(cx,cy,ex,ey); q.stroke();
+      if (depth > 0) for (let i = 0; i < 2; i++) limb(q, i ? ex : cx, i ? ey : cy, a + R(.35,.85)*(i ? 1 : -1), len*R(.5,.72), thick*.55, depth-1, colour); };
+    const trunk = (q,x,base,wide,colour,rim,bark,green) => { const lean = R(-.07,.07), bow = R(-22,22)*u, top = -40*u;
+      const mid = v => x + lean*(base - v) + Math.sin(Math.PI*(base-v)/(base-top))*bow, half = v => wide/2*(.62 + .38*(v-top)/(base-top)) + wide*.55*Math.exp(-(base-v)/(wide*.9));
+      const side = s => { const pts = []; for (let v = top; v < base; v += 8*u) pts.push([mid(v) + s*half(v), v]); pts.push([mid(base) + s*half(base), base + 6*u]); return pts; };
+      const L = side(-1), Rt = side(1);
+      for (let i = 0, n = R(2,4); i < n; i++) { const v = R(base*.08, base*.5), s = Math.random() < .5 ? -1 : 1; limb(q, mid(v) + s*half(v)*.6, v, -Math.PI/2 + s*R(.55,1.15), R(46,120)*u*(.5 + wide/(70*u)), wide*R(.13,.24), 2, colour);
+        leaves(q, green, mid(v) + s*R(60,120)*u, v - R(30,80)*u, R(28,62)*u); }
+      q.beginPath(); L.forEach(([a,b],i) => i ? q.lineTo(a,b) : q.moveTo(a,b)); Rt.reverse().forEach(([a,b]) => q.lineTo(a,b)); q.closePath(); q.fillStyle = colour; q.fill();
+      q.save(); q.clip();
+      const lit = x < mx ? 1 : -1, shade = q.createLinearGradient(mid(base*.5) - lit*wide/2, 0, mid(base*.5) + lit*wide/2, 0);
+      shade.addColorStop(0,"rgba(0,0,0,.45)"); shade.addColorStop(.62,"rgba(0,0,0,0)"); shade.addColorStop(1,rim); q.fillStyle = shade; q.fillRect(x - wide*3, top, wide*6, base - top + 10);
+      if (bark) for (let i = 0; i < wide*(base-top)/(46*u*u); i++) { const v = R(top,base), dx = R(-1,1)*half(v), len = R(6,34)*u;
+        q.strokeStyle = Math.random() < .72 ? "rgba(0,0,0,.5)" : `rgba(128,166,152,${.05 + .15*Math.max(0, dx*lit/half(v))})`; q.lineWidth = R(.6,2.2)*u;
+        q.beginPath(); q.moveTo(mid(v) + dx, v); q.quadraticCurveTo(mid(v+len/2) + dx + R(-2.5,2.5)*u, v + len/2, mid(v+len) + dx, v + len); q.stroke(); }
+      if (bark) for (let i = 0; i < 90; i++) { const v = base - Math.pow(Math.random(),2)*base*.34; oval(q, mid(v) - lit*R(0,.9)*half(v), v, R(1,3.4)*u, R(.7,2)*u, `rgba(${R(30,62)|0},${R(74,104)|0},${R(34,52)|0},${R(.12,.34)})`); }
+      q.restore(); };
+    const fern = (q,x,y,len,colour) => { for (let i = 0, n = R(5,9); i < n; i++) { const a = -Math.PI/2 + R(-1.25,1.25), l = len*R(.6,1.1), cx = x + Math.cos(a)*l*.6, cy = y + Math.sin(a)*l*.8, ex = x + Math.cos(a)*l, ey = y + Math.sin(a)*l*.45 + Math.abs(Math.cos(a))*l*.18;
+      q.strokeStyle = q.fillStyle = colour; q.lineWidth = Math.max(.5, 1.6*u); q.beginPath(); q.moveTo(x,y); q.quadraticCurveTo(cx,cy,ex,ey); q.stroke();
+      for (let v = .12; v < .98; v += .055) { const px = (1-v)*(1-v)*x + 2*(1-v)*v*cx + v*v*ex, py = (1-v)*(1-v)*y + 2*(1-v)*v*cy + v*v*ey, dir = Math.atan2(2*(1-v)*(cy-y) + 2*v*(ey-cy), 2*(1-v)*(cx-x) + 2*v*(ex-cx)), s = l*.17*(1-v*.8);
+        for (const side of [-1,1]) { const b = dir + side*1.15; q.beginPath(); q.ellipse(px + Math.cos(b)*s*.5, py + Math.sin(b)*s*.5, s*.55, s*.13, b, 0, TAU); q.fill(); } } } };
+    const ground = (q,level,roll,colour) => { const ph = R(0,7), at = x => level + Math.sin(x/(170*u) + ph)*roll + Math.sin(x/(61*u) + ph*2)*roll*.4;
+      q.fillStyle = colour; q.beginPath(); q.moveTo(-5,h+5); for (let x = -5; x <= w+10; x += 8*u) q.lineTo(x, at(x)); q.lineTo(w+5,h+5); q.fill(); return at; };
+    const blades = (q,at,n,tall,colour) => { q.strokeStyle = colour; q.lineWidth = Math.max(.4, 1.2*u); q.beginPath(); for (let i = 0; i < n; i++) { const x = R(0,w), y = at(x) + R(0,12)*u, l = R(.35,1)*tall, lean = R(-.6,.6)*l; q.moveTo(x,y); q.quadraticCurveTo(x, y - l*.6, x + lean, y - l); } q.stroke(); };
+    const rows = (n, gap) => { const c = Math.max(2, Math.round(w/(gap*u))); return many(c, i => (i + R(.1,.9))*w/c); };
+
+    const back = bake(g,w,h,q => {
+      sky(q,w,h,"#030a14","#0c222b","#2c5052","#173532","#06110e");
+      for (let i = 0; i < w*h/6500; i++) oval(q,R(0,w),R(0,h*.34),R(.3,.9)*u,R(.3,.9)*u,`rgba(214,232,240,${R(.1,.5)})`);
+      q.fillStyle = radial(q,mx,my,h*.5,"rgba(196,226,222,.5)","rgba(150,200,200,.17)","rgba(120,180,180,0)"); q.fillRect(0,0,w,h);
+      oval(q,mx,my,15*u,15*u,"#e9f4ec"); oval(q,mx-4*u,my-3*u,4*u,3*u,"rgba(150,176,172,.35)"); oval(q,mx+5*u,my+4*u,3*u,3*u,"rgba(150,176,172,.3)");
+      for (const [level,dim,tall] of [[.66,.14,190],[.69,.34,230]]) { q.fillStyle = blend(HAZE,NIGHT,dim);                 // two far ranks of firs
+        for (let x = -20*u; x < w + 20*u; x += R(9,24)*u) { const H = R(.45,1)*tall*u, base = h*level + R(-12,12)*u, W = H*R(.13,.2); q.beginPath(); q.moveTo(x, base-H);
+          for (let i = 1; i <= 9; i++) { const v = i/9; q.lineTo(x + W*v*R(.85,1.25), base - H + H*v); q.lineTo(x + W*v*R(.3,.55), base - H + H*v + H*.02); }
+          for (let i = 9; i >= 1; i--) { const v = i/9; q.lineTo(x - W*v*R(.3,.55), base - H + H*v + H*.02); q.lineTo(x - W*v*R(.85,1.25), base - H + H*v); } q.fill(); }
+        q.fillRect(0, h*level, w, h-h*level); mist(q, h*level, 70*u, .2); }
+      const depth = [[.72,.3,70,[5,11],"rgba(150,200,196,.22)",false,120],[.78,.55,112,[10,22],"rgba(150,200,196,.2)",false,88],[.86,.78,190,[22,40],"rgba(140,190,180,.17)",true,58]];
+      depth.forEach(([level,dim,gap,[a,b],rim,bark,tuft],k) => { const colour = blend(HAZE,NIGHT,dim), green = clump(blend(HAZE,NIGHT,Math.min(1,dim+.12)));
+        const at = x => h*level + Math.sin(x/(150*u) + k*2)*9*u;
+        for (const x of rows(0,gap)) if (k < 2 || Math.abs(x - w*.56) > w*.13) trunk(q, x, at(x) + R(0,16)*u, R(a,b)*u, colour, rim, bark, green);
+        for (let i = 0, n = w/(u*(34 - k*7)); i < n; i++) leaves(q, green, R(0,w), Math.pow(Math.random(),2.1)*h*(.1 + k*.05) - 14*u, R(20,50)*u*(1 + k*.2));
+        const floor = ground(q, h*level + 6*u, 7*u, colour); blades(q, floor, w/u*.7, (9 + k*7)*u, colour);
+        for (let i = 0, n = w/(u*tuft); i < n; i++) { const x = R(0,w); fern(q, x, floor(x) + R(2,18)*u, (16 + k*12)*u*R(.6,1.3), blend(HAZE,NIGHT,Math.min(1,dim+.1))); }
+        mist(q, h*level - 4*u, (52 - k*10)*u, .17 - k*.035); });
+      q.globalCompositeOperation = "lighter";                                                   // moonlight falling between the trunks
+      for (let i = 0; i < 11; i++) { const lean = (i - 6.5)*.13 + R(-.05,.05), far = h*R(.65,.95), wide = R(9,46)*u;
+        for (const [spread,al] of [[1,.028],[.55,.032],[.22,.03]]) { q.fillStyle = linear(q,mx,my,mx + lean*far, my + far, `rgba(150,214,200,${al*1.6})`, `rgba(150,214,200,${al})`, "rgba(150,214,200,0)");
+          poly(q, [[mx - 4*u, my],[mx + 4*u, my],[mx + lean*far + wide*spread, my+far],[mx + lean*far - wide*spread, my+far]]); q.fill(); } }
+      q.globalCompositeOperation = "source-over"; });
+
+    const front = bake(g,w,h,q => { const dark = "#020806", green = clump("#020907");
+      trunk(q, w*.015, h*.99, 64*u, dark, "rgba(120,176,166,.3)", true, green); trunk(q, w*.985, h*1.01, 78*u, dark, "rgba(120,176,166,.3)", true, green);
+      if (w/h > 1) { trunk(q, w*.2, h*.97, 42*u, dark, "rgba(120,176,166,.24)", true, green); trunk(q, w*.86, h*.96, 36*u, dark, "rgba(120,176,166,.24)", true, green); }
+      for (let i = 0, n = w/(u*13); i < n; i++) { const x = R(0,w), side = Math.pow(Math.abs(x/w - .5)*2, 2); leaves(q, green, x, R(-30,18)*u + side*R(0,70)*u, R(24,58)*u); }
+      const floor = ground(q, h*.95, 9*u, dark); blades(q, floor, w/u*1.2, 34*u, dark);
+      for (let i = 0, n = w/(u*46); i < n; i++) { const x = R(0,w), side = Math.abs(x/w - .5)*2; fern(q, x, floor(x) + R(6,30)*u, (26 + side*52)*u*R(.7,1.2), i%3 ? dark : "#06140e"); } });
+
+    const glow = sprite(32, 2, q => { q.fillStyle = radial(q,0,0,32,"rgba(255,255,226,1)","rgba(236,255,130,.95)","rgba(190,240,70,.3)","rgba(150,215,50,.1)","rgba(130,200,40,.03)","rgba(120,190,40,0)"); q.fillRect(-32,-32,64,64); });
+    const drift = bake(g,w,h*.3,q => mist(q, h*.15, 46*u, .085), 1);
+    const flies = many(Math.round(Math.max(14, Math.min(90, w*h/10500))), i => { const near = i%4 === 0, z = near ? R(.55,1) : R(.12,.55);
+      return {x:R(0,w), y:R(h*.42,h*.93), vx:R(-9,9)*u, vy:0, p:R(0,70), z, near, gap:R(2.6,5.5), hold:R(.8,1.6), path:[]}; });
     let seen = performance.now(), goal, until = 0;
-    return (t,dt) => { forestAir(g,w,h,t);
-      for (const p of taps) if (p.pop && p.at > seen) { seen = p.at; goal = {x:p.x*w, y:p.y*h}; until = t + 4.5; }
-      g.globalCompositeOperation = "lighter";
-      for (const f of flies) { f.vx += Math.sin(t*1.3 + f.p*7)*22*dt; f.vy += Math.cos(t*1.1 + f.p*5)*20*dt;
+    const shine = (f,t) => { const c = (t + f.p) % f.gap; return c > f.hold ? 0 : c < .18 ? c/.18 : Math.pow(1 - (c-.18)/(f.hold-.18), 1.4); };   // a quick kindling, a slow fade, then dark
+    const swarm = (near,t,dt) => { g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+      for (const f of flies) { if (f.near !== near) continue;
+        f.vx += Math.sin(t*1.3 + f.p*7)*24*u*dt; f.vy += Math.cos(t*1.1 + f.p*5)*20*u*dt;
         if (t < until) { f.vx += (goal.x - f.x)*.3*dt; f.vy += (goal.y - f.y)*.3*dt; }
-        f.vx *= .985; f.vy *= .985; f.x = (f.x + f.vx*dt + w) % w; f.y += f.vy*dt; if (f.y < h*.2 || f.y > h) { f.vy *= -1; f.y = Math.max(h*.2, Math.min(h, f.y)); }
-        const lit = .08 + .92*Math.max(0, Math.sin(t*1.5 + f.p*3))**2, r = 7 + f.z*30; g.globalAlpha = lit*(f.z > .7 ? .55 : 1); g.drawImage(dot, f.x-r, f.y-r, r*2, r*2); }
-      g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.strokeStyle = "#020705"; g.lineCap = "round"; g.lineWidth = 2.2; g.beginPath();
-      for (const [x,len,lean,p] of grass) { g.moveTo(x,h+4); g.quadraticCurveTo(x, h-len*.6, x + lean + Math.sin(t*.9 + p)*4, h-len); } g.stroke(); };
+        f.vx *= .982; f.vy *= .982; const lit = shine(f,t);
+        f.x = (f.x + f.vx*dt + w) % w; f.y += (f.vy - lit*11*u*(1 - ((t + f.p) % f.gap)/f.hold*.6))*dt;           // they rise as they glow
+        if (f.y < h*.3 || f.y > h*.95) { f.vy *= -1; f.y = Math.max(h*.3, Math.min(h*.95, f.y)); }
+        if (dt) { f.path.push([f.x,f.y,lit]); if (f.path.length > 11) f.path.shift(); }
+        const s = (.35 + f.z)*u, a = .07 + .93*lit;
+        for (let i = 1; i < f.path.length; i++) { const [x0,y0] = f.path[i-1], [x1,y1,l] = f.path[i]; if (l < .05 || Math.abs(x1-x0) > 40) continue;
+          g.strokeStyle = `rgba(214,250,104,${l*i/f.path.length*.3})`; g.lineWidth = 1.8*s; g.beginPath(); g.moveTo(x0,y0); g.lineTo(x1,y1); g.stroke(); }
+        const r = (6 + 15*lit)*s; g.globalAlpha = a; g.drawImage(glow, f.x-r, f.y-r, r*2, r*2);
+        if (lit > .2) { g.globalAlpha = lit*.11*f.z; g.drawImage(glow, f.x-r*3.6, f.y-r*3.6, r*7.2, r*7.2); }
+        g.globalAlpha = a; oval(g, f.x, f.y, 1.5*s, 1.5*s, "#fbffdc"); }
+      g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; };
+    return (t,dt) => { g.drawImage(back,0,0,w,h);
+      for (const p of taps) if (p.pop && p.at > seen) { seen = p.at; goal = {x:p.x*w, y:p.y*h}; until = t + 4.5; }
+      swarm(false,t,dt);
+      for (const [y,v,a] of [[.66,5,.8],[.78,-3.5,1]]) { const x = ((t*v*u) % w + w) % w; g.globalAlpha = a; g.drawImage(drift, x-w, h*y, w, h*.3); g.drawImage(drift, x, h*y, w, h*.3); } g.globalAlpha = 1;
+      g.drawImage(front,0,0,w,h);
+      swarm(true,t,dt); };
   },
   "Koi pond": (g,w,h) => {
     const rnd = (a,b) => a + Math.random()*(b-a), make = (W,H) => Object.assign(document.createElement("canvas"), {width:W, height:H});
@@ -2998,18 +3079,18 @@ const SCENES = {
         g.strokeStyle = linear(g,...a,...b,s.c+"00",s.c+"ff"); g.lineWidth = 2; g.lineCap = "round"; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); halo(g,...b,11,s.c,.95); oval(g,...b,1.6,1.6,"#fff"); }
       g.drawImage(veil,0,0,w,h); };
   },
-  "Snowflakes": (g,w,h) => {                 // real crystal habits: fern, stellar and sectored plates, hex plates, broad and arrow-tipped stars
-    const flakes = snowArt(), back = layer(Math.ceil(w/2), Math.ceil(h/2)), b = back.getContext("2d");
-    b.scale(.5,.5); sky(b,w,h,"#04112c","#0b2f66","#1a5592");
-    for (const [x,y,r,c] of [[.16,.2,.55,"64,150,255"],[.86,.42,.5,"96,200,255"],[.42,.92,.6,"122,138,255"]]) {
-      const s = Math.max(w,h)*r, q = b.createRadialGradient(x*w,y*h,0,x*w,y*h,s); q.addColorStop(0,`rgba(${c},.2)`); q.addColorStop(1,`rgba(${c},0)`); b.fillStyle = q; b.fillRect(0,0,w,h); }
-    const k = Math.max(.34, Math.min(1, Math.min(w,h)/650)), area = w*h/1e5, soft = snowDot("#cfe8ff");
+  "Snowflakes": (g,w,h) => {                 // real crystal habits (fern, stellar, sectored, hex plate, broad and arrow-tipped) as clear ice
+    const flakes = snowArt(), back = bake(g,w,h,b => {
+      sky(b,w,h,"#040a17","#0b1b33","#1b3350");
+      for (let i = 0; i < 46; i++) { const x = R(0,w), y = R(h*.45,h*1.05), r = R(8,46); b.fillStyle = radial(b,x,y,r,`rgba(150,180,215,${R(.02,.075)})`,"rgba(150,180,215,0)"); b.fillRect(x-r,y-r,r*2,r*2); }
+      b.fillStyle = radial(b,w*.72,-h*.05,Math.max(w,h)*.7,"rgba(170,200,235,.16)","rgba(170,200,235,0)"); b.fillRect(0,0,w,h); });
+    const k = Math.max(.34, Math.min(1, Math.min(w,h)/650)), area = w*h/1e5, soft = snowDot("#dbe9fb");
     const spread = n => { const cols = Math.max(1, Math.round(Math.sqrt(n*w/h))), rows = Math.ceil(n/cols);   // evenly scattered, never bunched
       return many(n, i => [(i%cols + R(.15,.85))*w/cols, (Math.floor(i/cols) + R(.1,.9))*h/rows]); };
-    const fleck = spread(Math.max(34, Math.min(130, area*9))).map(([x,y]) => ({x, y, r:R(.8,2.6)*(k+.3), v:R(7,16), p:R(0,7), a:R(.3,.8)}));
+    const fleck = spread(Math.max(44, Math.min(190, area*13))).map(([x,y]) => { const z = Math.random(); return {x, y, r:(.5 + z*z*2.1)*(k+.3), v:8 + z*18, p:R(0,7), a:.18 + z*.5}; });
     const make = (n, r0, r1, v0, v1, alpha) => spread(n).sort(() => Math.random()-.5).map(([x,y], i) => ({x, y, r:R(r0,r1)*k, v:R(v0,v1),
-      img:flakes[i % 8][(i*3 + (i>>3)) % 4], a:alpha, p:R(0,7), f:R(.25,.55), q:R(0,7), spin:R(.06,.22)*(i%2 ? 1 : -1), sway:R(8,26)*k }));
-    const mid = make(Math.round(Math.max(12, Math.min(28, area*2.2))), 16, 31, 13, 22, .72), near = make(Math.round(Math.max(5, Math.min(13, area*1.05))), 44, 80, 22, 32, .96);
+      img:flakes[i % 8][(i>>1) % 2], a:alpha, p:R(0,7), f:R(.25,.55), q:R(0,7), spin:R(.05,.2)*(i%2 ? 1 : -1), sway:R(8,26)*k }));
+    const mid = make(Math.round(Math.max(12, Math.min(30, area*2.4))), 13, 27, 13, 22, .78), near = make(Math.round(Math.max(5, Math.min(12, area))), 40, 74, 22, 32, 1);
     return (t,dt) => {
       g.drawImage(back,0,0,w,h);
       const wind = Math.sin(t*.11)*7 + Math.sin(t*.043+2)*5;                 // one gentle breeze that every flake shares
@@ -3019,12 +3100,16 @@ const SCENES = {
       for (const list of [mid, near]) for (const p of list) {
         p.y += p.v*dt; p.x += wind*(p.r/60/k + .25)*dt; p.q += p.spin*dt;
         const m = p.r*1.3; if (p.y > h+m) { p.y = -m; p.x = R(0,w); } if (p.x < -m-30) p.x = w+m; else if (p.x > w+m+30) p.x = -m;
-        const x = p.x + Math.sin(t*p.f+p.p)*p.sway, tip = .8 + .2*Math.cos(t*p.f*.8+p.p*2);   // swings like a falling leaf and tips toward you
+        const x = p.x + Math.sin(t*p.f+p.p)*p.sway, tip = .72 + .28*Math.cos(t*p.f*.8+p.p*2);   // swings like a falling leaf and tips toward you
         g.save(); g.translate(x,p.y); g.rotate(Math.sin(t*p.f+p.p)*.25); g.scale(1,tip); g.rotate(p.q);
-        g.globalAlpha = p.a; g.drawImage(p.img,-m,-m,m*2,m*2); g.restore();
-        const glint = Math.pow(Math.max(0, Math.sin(t*.9 + p.p*5)), 24);
-        if (glint > .02) { g.save(); g.translate(x,p.y); g.globalAlpha = glint*p.a; g.scale(p.r/34,p.r/34); g.fillStyle = "#fff";
-          g.beginPath(); g.moveTo(0,-15); g.quadraticCurveTo(1,-1,15,0); g.quadraticCurveTo(1,1,0,15); g.quadraticCurveTo(-1,1,-15,0); g.quadraticCurveTo(-1,-1,0,-15); g.fill(); g.restore(); } }
+        g.globalAlpha = p.a; g.drawImage(p.img,-m,-m,m*2,m*2);
+        const flash = Math.pow(Math.max(0, Math.sin(t*p.f*2.3 + p.p*3)), 10);   // a face catches the light as it turns
+        if (flash > .03) { g.globalCompositeOperation = "lighter"; g.globalAlpha = flash*p.a*.7; g.drawImage(p.img,-m,-m,m*2,m*2); }
+        g.restore();
+        const glint = Math.pow(Math.max(0, Math.sin(t*.9 + p.p*5)), 40);
+        if (glint > .03) { const gx = x + Math.cos(p.q)*p.r*.55, gy = p.y + Math.sin(p.q)*p.r*.55*tip, s = p.r*.34;
+          g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = glint*.85; g.drawImage(soft, gx-s*.6, gy-s*.6, s*1.2, s*1.2);
+          g.globalAlpha = glint*.5; g.fillStyle = "#e8f3ff"; g.fillRect(gx-s, gy-.35, s*2, .7); g.fillRect(gx-.35, gy-s, .7, s*2); g.restore(); } }
       g.globalAlpha = 1; };
   },
   "Christmas": (g,w,h) => {                // the same wrapping paper on the same slow diagonal drift, now dressed and alive
@@ -3086,21 +3171,63 @@ const SCENES = {
         if (s.y > h+12) Object.assign(s, {x:R(0,w), y:R(-20,h*.4), v:0, wait:R(0,3), r:R(4.5,9)*(k*.6+.4)}); }
       g.drawImage(glass,0,0,w,h); for (const s of slide) g.drawImage(s.img, s.x - s.r*1.33, s.y - s.r*1.55, s.r*2.66, s.r*3); };
   },
-  "Fireworks": (g,w,h) => {
-    const shells = many(w > 700 ? 20 : 11, i => ({at:i*.24 - 2.4, side:i%5 === 0 ? 0 : i%2 ? -1 : 1})), bursts = []; let seen = performance.now();
-    return t => { sky(g,w,h,"#03040f","#171235"); g.globalCompositeOperation = "lighter";
+  "Fireworks": (g,w,h) => {                  // a night display over water: shells climb, break into a sphere of stars, fall and burn out
+    const thumb = w < 300, u = thumb ? .75 : 1, land = h*(thumb ? .82 : .86);
+    const INK = ["255,82,62","96,255,132","96,150,255","255,188,88","226,236,255","206,116,255","255,246,222"], rgb = (c,a) => `rgba(${INK[c]},${a})`, HEX = INK.map(c => "#" + c.split(",").map(v => (+v).toString(16).padStart(2,"0")).join(""));
+    const size = Math.min(w < 700 ? w*.3 : w*.15, h*.3, 230);
+    const back = bake(g,w,h,q => {
+      sky(q,w,h,"#01020a","#070a1c","#141427");
+      for (let i = 0; i < w*h/5200; i++) oval(q,R(0,w),R(0,land*.8),R(.25,.8),R(.25,.8),`rgba(220,228,255,${R(.1,.45)})`);
+      q.fillStyle = linear(q,0,land,0,h,"#0b0d1c","#020309"); q.fillRect(0,land,w,h-land);
+      for (let x = -4; x < w; ) { const bw = R(9,30)*u, bh = R(5,thumb ? 16 : 46)*(Math.random() < .12 ? 1.8 : 1); q.fillStyle = "#04050c"; q.fillRect(x,land-bh,bw+1,bh+1);
+        for (let y = land-bh+4; y < land-3; y += 5) for (let c = x+2; c < x+bw-2; c += 4) if (Math.random() < .13) { q.fillStyle = `rgba(255,${R(180,225)|0},${R(105,170)|0},${R(.25,.75)})`; q.fillRect(c,y,1.4,1.8);
+          if (Math.random() < .3) { q.fillStyle = "rgba(255,196,120,.1)"; q.fillRect(c, land + (land-y)*.5 + 2, 1.4, R(3,12)); } } x += bw + R(0,3); } });
+    const dress = (s, scale = 1, few = false) => { const kind = few ? 0 : Math.floor(R(0,6)), c = kind === 2 ? 3 : Math.floor(R(0,6));
+      Object.assign(s, {kind, c, c2:(c + 1 + Math.floor(R(0,5))) % 6, r:size*scale*R(.8,1.15)*(kind === 2 ? 1.05 : 1),
+        k:[2.6,2.3,1.9,2.6,2.5,2.8][kind], life:[2.2,2.7,4,2.1,2.5,2][kind], tail:[.2,.55,1.1,.14,.28,.2][kind], fall:[26,30,46,26,26,22][kind]*(size/200 + .3),
+        bits:many(few ? 46 : thumb ? 70 : [170,140,110,130,160,110][kind], i => { const z = R(-1,1), a = R(0,TAU*.898), flat = Math.sqrt(1-z*z), m = R(.93,1.04);
+          if (kind === 5) { const q = i*.0524, core = i%3 === 0; return core ? [Math.cos(a)*flat*.42, Math.sin(a)*flat*.42, R(0,7), true] : [Math.cos(q), Math.sin(q)*.46, R(0,7), false]; }
+          return [Math.cos(a)*flat*m, Math.sin(a)*flat*m, R(0,7), i%2 === 0]; }) }); return s; };
+    const place = (s, t0) => { dress(s); s.t0 = t0; s.rise = R(1,1.5); s.x = (s.side < 0 ? R(.04,.3) : s.side > 0 ? R(.7,.96) : R(.15,.85))*w; s.y = R(.1,.44)*h; return s; };
+    const shells = many(thumb ? 3 : w > 700 ? 8 : 6, i => place({side:[-1,1,0][i%3]}, i*.48 - 1.3 + R(0,.2)));
+    if (thumb) [[.27,.36,.55,0],[.72,.3,.85,1],[.53,.56,.4,4]].forEach(([x,y,age,kind],i) => { const s = shells[i]; s.x = x*w; s.y = y*h; s.rise = 1; s.t0 = 6 - 1 - age; s.c = [0,2,1][i]; });
+    const bursts = []; let seen = performance.now();
+    const pos = (s,b,e,turn) => { const q = 1 - Math.exp(-s.k*e); return [s.x + b[0]*s.r*q, s.y + b[1]*s.r*q + s.fall*(e - q/s.k)]; };
+    return t => { g.drawImage(back,0,0,w,h);
       for (const p of taps) if (p.pop && p.at > seen) { seen = p.at;
         const x = p.x*w, y = p.y*h, edge = p.x < .26 || p.x > .74;
-        for (const [dx,dy,wait,size] of p.small ? [[0,0,0,.45]] : edge ? [[0,0,0,1.1],[-55,-90,.18,.7],[50,75,.34,.7],[-30,130,.52,.55],[40,-150,.7,.55]] : [[0,0,0,1]])
-          bursts.push({at:t - 1 + wait, x:x+dx, y:y+dy, hue:R(0,360), kind:Math.floor(R(0,4)), r:R(120,175)*size*(w > 700 ? 1 : .7), bits:many(80, i => [i*6.283/80 + R(-.04,.04), R(.9,1.05), R(0,7)])}); }
-      while (bursts.length && (t - bursts[0].at > 4.6 || bursts.length > 30)) bursts.shift();
-      for (const s of [...shells, ...bursts]) { let a = t - s.at; if (!s.x || (a > 4.6 && s.side !== undefined)) { Object.assign(s, {at:s.x ? t + R(0,1.2) : s.at, x:(s.side < 0 ? R(.01,.22) : s.side > 0 ? R(.78,.99) : R(.05,.95))*w, y:(s.side ? R(.08,.82) : R(.1,.45))*h, hue:R(0,360), kind:Math.floor(R(0,4)), r:R(.7,1.3)*Math.min(190, Math.max(100,w*.13)),
-            bits:many(96, i => [i*6.283/96 + R(-.04,.04), R(.9,1.05), R(0,7)])}); a = t - s.at; }
-        if (a < 0 || a > 4.6 || (s.side === undefined && a < 1)) continue; if (a < 1) { const at = v => h - (h - s.y)*Math.sin(v*1.57); line(g, [[s.x,at(Math.max(0,a-.12))],[s.x,at(a)]], "#ffd9a0", 2.5); continue; }
-        const e = a-1, fade = Math.max(0, 1 - e/3.4); if (e < .25) oval(g,s.x,s.y,70,70,`hsla(${s.hue},100%,75%,${.3 - e})`);
-        s.bits.forEach(([b,m,p],i) => { if (s.kind === 2) m *= i%2 ? .5 : 1; if (s.kind === 3) m *= .3 + .7*((i*37)%96)/96;
-          const at = v => { const d = (1 - Math.exp(-2.4*v))*s.r*m; return [s.x + Math.cos(b)*d, s.y + Math.sin(b)*d + v*v*(s.kind === 1 ? 24 : 10)]; }, head = at(e), tail = at(Math.max(0, e - (s.kind === 1 ? .7 : .22))), hue = s.hue + (s.kind === 2 && i%2 ? 130 : (i%3)*12);
-          line(g, [tail,head], `hsla(${hue},100%,62%,${fade*.75})`, 1.8); if (e < 1.6 || Math.sin(t*22 + p) > 0) oval(g,...head,1.9,1.9,`hsla(${hue},100%,85%,${fade})`); }); }
+        for (const [dx,dy,wait,sc] of p.small ? [[0,0,0,.42]] : edge ? [[0,0,0,1],[-55,-90,.18,.65],[50,75,.34,.65],[-30,130,.52,.5],[40,-150,.7,.5]] : [[0,0,0,1]])
+          bursts.push(Object.assign(dress({}, sc, p.small), {t0:t + wait - .001, rise:0, x:x+dx, y:y+dy})); }
+      while (bursts.length && (t - bursts[0].t0 > 5 || bursts.length > 24)) bursts.shift();
+      for (const s of shells) if (t - s.t0 > s.rise + s.life + .3) place(s, t + R(0,.5));
+      const all = [...shells, ...bursts], heads = new Map(), tails = new Map(), bloom = new Map(), sparks = [];
+      const put = (map,c,a,pts) => { const lv = Math.min(7, Math.round(a*7)); if (lv < 1) return; const key = c*8 + lv; let path = map.get(key); if (!path) map.set(key, path = new Path2D()); path.moveTo(...pts[0]); for (let i = 1; i < pts.length; i++) path.lineTo(...pts[i]); };
+      g.globalCompositeOperation = "source-over";
+      for (const s of all) { const e = t - s.t0 - s.rise; if (e < .2 || e > s.life + 1.5) continue;          // drifting smoke, faintly lit by what made it
+        for (let i = 0; i < 4; i++) { const r = s.r*(.26 + e*.09 + i*.03); halo(g, s.x + Math.cos(i*2.4 + s.r)*s.r*.3 + e*9, s.y + Math.sin(i*2.4 + s.r)*s.r*.24 + e*5, r, "#8b8fa6", .075*Math.min(1,e)*Math.max(0, 1 - e/(s.life+1.5))); } }
+      g.globalCompositeOperation = "lighter";
+      for (const s of all) { const a = t - s.t0; if (a < 0) continue;
+        if (a < s.rise) { const at = v => { const q = Math.max(0, v)/s.rise; return [s.x + Math.sin(v*9 + s.r)*1.2, land - (land - s.y)*(1 - (1-q)*(1-q))]; };
+          put(tails, 3, .35, [at(a-.3), at(a-.15), at(a)]); put(heads, 6, .8, [at(a-.04), at(a)]);
+          for (let i = 0; i < 7; i++) { const [x,y] = at(a - R(.02,.34)); sparks.push([x + R(-3,3), y + R(0,7), 3, R(.2,.75)]); } continue; }
+        const e = a - s.rise; if (e > s.life) continue;
+        const left = 1 - e/s.life, fade = Math.min(1, left*1.7), hot = e < .07;
+        const flash = Math.exp(-e*4.5);
+        halo(g, s.x, s.y, s.r*1.5, HEX[s.c], .2*flash + .06*left);                  // the burst lights the sky around it
+        if (e < .22) halo(g, s.x, s.y, s.r*.55*(.4 + e*3), "#fff2d8", (1 - e/.22)*.8);
+        const sea = g.globalAlpha; g.globalAlpha = .5*flash + .14*left; g.drawImage(snowDot(HEX[s.c]), s.x - s.r*.3, land - 6, s.r*.6, (h-land)*1.5); g.globalAlpha = sea;
+        for (const b of s.bits) { const tint = hot ? 6 : s.kind === 4 && e > .95 ? s.c2 : s.kind === 5 && b[3] ? s.c2 : s.kind === 1 && e < .55 ? 3 : s.c;
+          const gone = left < .28 && Math.sin(t*31 + b[2]*11) < 0; if (gone && s.kind !== 2) continue;                 // the last embers gutter
+          const p0 = pos(s,b,e), p1 = pos(s,b,Math.max(0, e - s.tail*.22)), p2 = pos(s,b,Math.max(0, e - s.tail*.55)), p3 = pos(s,b,Math.max(0, e - s.tail));
+          const al = fade*(.75 + .25*Math.sin(b[2]*3 + t*13))*(hot ? .6 : 1);
+          put(heads, tint, al, [p1,p0]); if (al > .45 && (b[2] < 4.5 || s.bits.length < 100)) put(bloom, tint, al, [p1,p0]); const long = s.kind === 1 || s.kind === 2, mid = v => pos(s,b,Math.max(0, e - s.tail*v));      // willows and chrysanthemums hang in unbroken golden threads
+          put(tails, tint, al*(long ? .85 : .6), [p2,mid(.38),p1]); put(tails, long ? 3 : tint, al*(long ? .55 : .26), [p3,mid(.78),p2]);
+          if (s.kind === 3 && e > .9 && Math.sin(t*47 + b[2]*23) > .86) sparks.push([p0[0] + R(-5,5), p0[1] + R(-5,5), 6, left*1.3]);
+          if (s.kind === 2 && Math.random() < .1) sparks.push([p2[0] + R(-2,2), p2[1] + R(0,9), 3, fade*R(.2,.7)]); } }
+      g.lineCap = "round";
+      const paint = (map, lw, strength) => { g.lineWidth = lw*u; for (const [key,path] of map) { g.strokeStyle = rgb(key >> 3, Math.min(1, (key & 7)/7*strength)); g.stroke(path); } };
+      paint(bloom, 7, .2); paint(tails, 1.15, .95); paint(heads, 2.1, 1);
+      for (const [x,y,c,a] of sparks) { g.fillStyle = rgb(c, Math.min(1,a)); g.fillRect(x, y, 1.4*u, 1.4*u); }
       g.globalCompositeOperation = "source-over"; };
   },
   "Illusion": (g,w,h) => {                 // a turning, breathing vortex: moulded ribbons, rippling rings and a lit heart
@@ -3262,12 +3389,7 @@ let sceneW = innerWidth, sceneH = innerHeight, sceneWait;
 addEventListener("resize", () => { clearTimeout(sceneWait); sceneWait = setTimeout(() => {
   if (innerWidth === sceneW && Math.abs(innerHeight - sceneH) < 100) return;
   sceneW = innerWidth; sceneH = innerHeight; if (SCENES[store.get("wall")]) wall(); }, 300); });
-const burstThumb = () => { const c = layer(240,140), g = c.getContext("2d"); sky(g,240,140,"#05061a","#1c1540");   // the preview: three bursts and a rising rocket
-  for (const [x,y,r,hue] of [[82,58,46,45],[174,44,34,325],[168,104,27,185]]) { const glow = g.createRadialGradient(x,y,0,x,y,r); glow.addColorStop(0,`hsla(${hue},100%,70%,.45)`); glow.addColorStop(1,`hsla(${hue},100%,60%,0)`); oval(g,x,y,r,r,glow);
-    for (let k = 0; k < 18; k++) { const q = k*Math.PI/9, m = k%2 ? .68 : 1, at = d => [x + Math.cos(q)*r*m*d, y + Math.sin(q)*r*m*d + d*d*4]; line(g,[at(.3),at(.65),at(1)],`hsl(${hue} 100% 68%)`,3); oval(g,...at(1.1),2.6,2.6,`hsl(${hue} 100% 88%)`); } oval(g,x,y,4,4,"#fff"); }
-  line(g,[[50,140],[58,108]],"#ffd9a0",3); oval(g,58,106,3,3,"#fff");
-  return `url(${c.toDataURL()})`; };
-const sceneThumb = name => { const c = layer(240,140); if (name === "Fireworks") return burstThumb(); SCENES[name](c.getContext("2d"),240,140)(6,0); return `url(${c.toDataURL()})`; };
+const sceneThumb = name => { const c = layer(240,140); SCENES[name](c.getContext("2d"),240,140)(6,0); return `url(${c.toDataURL()})`; };
 let shade;
 if (store.get("wall") === "Snowfall") store.set("wall", "Snowflakes");
 if (["Dots","Ripples"].includes(store.get("wall"))) store.set("wall", "Shapes");
