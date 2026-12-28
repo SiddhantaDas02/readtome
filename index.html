@@ -67,6 +67,10 @@ a[href]{color:var(--hi)}
 #ticks i{width:28px;text-align:center;font-style:normal}
 #ticks i.on{color:var(--ink);font-weight:700}
 [hidden]{display:none!important}
+#text p.hd,.leaf p.hd{font-weight:700;line-height:1.35;text-wrap:balance}
+#text p.h1,.leaf p.h1{font-size:1.32em;text-align:center;margin:.2em 0 .9em}
+#text p.h2,.leaf p.h2{font-size:1.15em;margin:.3em 0 .7em}
+#text p.h3,.leaf p.h3{font-size:1.02em;margin:.2em 0 .5em}
 .pic{display:block;height:auto;max-width:100%;margin:0 auto 1em;border-radius:4px;-webkit-user-drag:none}
 .jacket.add{background:transparent;border:2px dashed #8889;box-shadow:none;font-size:46px;color:var(--dim)}
 .jacket.add::after{content:none}
@@ -807,13 +811,23 @@ async function picture(source){              // shrink to a light JPEG; tiny orn
 function dropNotes(doc){
   for (const e of doc.querySelectorAll("sup")) if (!/^(st|nd|rd|th)$/i.test(e.textContent.trim())) e.remove();
 }
+function headingOf(block, t){               // 1, 2 or 3 when the file itself marks this block as a heading
+  if (!block || t.length > 160 || !/[\p{L}\p{N}]/u.test(t)) return 0;
+  const tag = block.closest("h1,h2,h3,h4,h5,h6");
+  if (tag) return Math.min(3, +tag.nodeName[1]);
+  if (t.length > 90 || /[,;]$|\p{Ll}[.]$/u.test(t)) return 0;            // without a tag, only a short line that is not a sentence
+  const mark = `${block.getAttribute("class") || ""} ${block.getAttribute("epub:type") || ""}`;
+  if (/(^|[\s_-])(sub[-_]?(head|heading|title))($|[\s_\d-])/i.test(mark)) return 2;
+  return /(^|[\s_-])(chapter[-_]?(title|head|heading|number|num)|chaptertitle|chapterhead|heading|title)($|[\s_\d-])/i.test(mark) ? 1 : 0;
+}
 function collector(chapters, firstName){
   const BLOCK = "p,h1,h2,h3,h4,h5,h6,li,blockquote,div,pre,td,dt,dd,figcaption";
   let buf = "", block = null, before = [], inside = [];
   const flush = () => {
     let t = clean(buf); buf = ""; if (PROGRESS.test(t)) t = ""; if (!t) { before.push(...inside.splice(0)); return; }
     if (!chapters.length) chapters.push({name:firstName, paras:[]});
-    chapters.at(-1).paras.push({t, imgs:before.splice(0), after:inside.splice(0)});
+    const h = headingOf(block, t);
+    chapters.at(-1).paras.push({t, ...(h && {h}), imgs:before.splice(0), after:inside.splice(0)});
   };
   const settle = () => {                      // pictures left at a chapter's end stay in that chapter
     flush(); const last = chapters.at(-1)?.paras.at(-1); if (last) (last.after ||= []).push(...before.splice(0));
@@ -852,10 +866,18 @@ async function imageBoxes(OPS, page){        // where the pictures sit on a PDF 
     else if (f === OPS.paintImageXObject || f === OPS.paintInlineImageXObject) {
       const xs = [m[4], m[0]+m[4], m[2]+m[4], m[0]+m[2]+m[4]], ys = [m[5], m[1]+m[5], m[3]+m[5], m[1]+m[3]+m[5]];
       const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-      if (box[2]-box[0] > 40 && box[3]-box[1] > 40) boxes.push(box);
+      if (box[2]-box[0] > .5 && box[3]-box[1] > .5) boxes.push(box);
     }
   });
-  return boxes.sort((a,b) => b[3] - a[3]);
+  return joinStrips(boxes).filter(b => b[2]-b[0] > 40 && b[3]-b[1] > 40).sort((a,b) => b[3] - a[3]);
+}
+function joinStrips(boxes){                 // many files store one large photo as strips or tiles laid edge to edge: put it back together
+  const meets = (a,b,x) => { const y = 1 - x; return Math.abs(a[x]-b[x]) < 3 && Math.abs(a[x+2]-b[x+2]) < 3 && Math.max(a[y],b[y]) - Math.min(a[y+2],b[y+2]) < 3; };
+  const list = boxes.slice();
+  for (let again = true; again; ) { again = false;
+    for (let i = 0; i < list.length; i++) for (let j = list.length-1; j > i; j--) { const a = list[i], b = list[j];
+      if (meets(a,b,0) || meets(a,b,1)) { list[i] = [Math.min(a[0],b[0]), Math.min(a[1],b[1]), Math.max(a[2],b[2]), Math.max(a[3],b[3])]; list.splice(j,1); again = true; } } }
+  return list;
 }
 async function pdfPictures(pdfjs, page, chars){
   const [x0,y0,x1,y1] = page.view, full = (x1-x0) * (y1-y0);
@@ -921,13 +943,18 @@ async function readPDF(data){
     for (const it of items) {
       if (!it.str) continue;
       const y = it.transform[5], h = it.height || 10;
-      if (!cur || Math.abs(y - cur.y) > h * .5) lines.push(cur = {y, h, x:it.transform[4], end:0, t:""});
+      if (!cur || Math.abs(y - cur.y) > h * .5) lines.push(cur = {y, h, x:it.transform[4], end:0, t:"", fonts:[], wide:page.view[2] - page.view[0], left:page.view[0]});
       if (cur.t && it.transform[4] - cur.end > h * .15) cur.t += " ";
-      cur.t += it.str; cur.end = it.transform[4] + it.width;
+      cur.t += it.str; cur.end = it.transform[4] + it.width; if (it.str.trim()) cur.fonts.push([it.fontName, it.str.trim().length]);
     }
     pages.push(lines.filter(l => l.t.trim()));
     try { for (const pic of await pdfPictures(pdfjs, page, items.reduce((s,it) => s + it.str.length, 0))) pictures.push({...pic, pg:n}); }
     catch (e) { console.warn("Picture skipped on page", n, e); }
+    for (const l of lines) {                      // is the line set in bold?
+      let heavy = 0, all = 0;
+      for (const [id,len] of l.fonts) { all += len; try { const f = page.commonObjs.has(id) && page.commonObjs.get(id); if (f && (f.bold || f.black || /bold|black|heavy|semib|demi/i.test(f.name || ""))) heavy += len; } catch {} }
+      l.bold = all > 0 && heavy > all * .8;
+    }
   }
   // running headers/footers: top or bottom line repeated on many pages
   const norm = t => clean(t).replace(/\d+/g,"#");
@@ -937,8 +964,9 @@ async function readPDF(data){
       (/^\s*(\d+|[ivxl]+)\s*$/i.test(l.t) || (pages.length > 4 && seen[norm(l.t)] > pages.length * .3)));
   const heights = pages.flat().map(l => l.h).sort((a,b) => a - b), body = heights[heights.length >> 1] || 10;
 
-  const paras = []; let text = "", start = 1, top = 0;
-  const flush = () => { if (text) paras.push({pg:start, y:top, t:text}); text = ""; };
+  const paras = []; let text = "", start = 1, top = 0, level = 0, size = 0;
+  const flush = () => { if (text) paras.push({pg:start, y:top, t:text, ...(level && {h:level})}); text = ""; level = 0; };
+  const bolds = pages.flat().filter(l => l.bold).length > pages.flat().length * .4;      // a book set all in bold tells us nothing by it
   pages.forEach((page, p) => {
     const lines = page.filter((l,k) => !isJunk(l,k,page));
     // a large first letter set apart from its word is put back onto it
@@ -953,14 +981,19 @@ async function readPDF(data){
       for (const l of lines) if (l !== near && l !== lines[k] && l.y < near.y && l.y >= lines[k].y - body && l.x > lines[k].x) l.wrap = true;
       lines.splice(k--, 1);
     }
+    let last = 0;                     // the heading level of the line above
     lines.forEach((l,k) => {
       const prev = lines[k-1], t = l.t.trim();
-      if (prev && !l.wrap && (prev.y - l.y > l.h * 1.9 || prev.y < l.y || l.x - prev.x > l.h * .9)) flush();
-      if (!text) { start = p+1; top = l.y; }
+      const head = l.wrap ? 0 : pdfHeading(l, prev, last, body, bolds);
+      const same = head && last && level && Math.abs(l.h - size) < size * .08 && prev.y - l.y < l.h * 2.2 && !CHAPTER.test(t);   // a title running to a second line
+      if (!same && (head || level)) flush();
+      if (prev && !l.wrap && !same && (prev.y - l.y > l.h * 1.9 || prev.y < l.y || l.x - prev.x > l.h * .9)) flush();
+      if (!text) { start = p+1; top = l.y; level = head; size = l.h; }
+      last = head;
       const cut = /\u00ad$/.test(text) || (/\p{L}[-‐]$/u.test(text) && /^\p{Ll}/u.test(t));    // a word broken across two lines
       text = cut ? text.slice(0,-1) + t : (text ? text + " " : "") + t;
     });
-    if (/[.!?…"”']$/.test(text)) flush();
+    if (level || /[.!?…"”']$/.test(text)) flush();
   });
   flush();
   // place each picture before the first paragraph that starts below it; repeated logos are dropped
@@ -994,6 +1027,22 @@ async function readPDF(data){
   try { const {info} = await doc.getMetadata(); meta = {title:info.Title, author:info.Author}; } catch {}
   try { cover = await pdfCover(pdfjs, doc); } catch {}
   return {chapters, pages:pages.length, cover, meta, pdf:true, coverV:2};
+}
+
+const CHAPTER = /^(chapter|part|book|section|prologue|epilogue|introduction|preface|foreword|contents|appendix|conclusion|acknowledge?ments?)\b/i;
+function pdfHeading(l, prev, after, body, bolds){   // several signs are weighed: no single one, and never merely being first
+  const t = l.t.trim(), ratio = l.h / body;
+  if (t.length > 90 || !/[\p{L}]/u.test(t) || /^\p{Ll}/u.test(t) || /[,;:]$|\.{4}|(\. ){3}/.test(t) || ratio < .95) return 0;
+  if (/\p{Ll}{2}[.]["”’']?$/u.test(t) && ratio < 1.3) return 0;          // it reads as the end of a sentence
+  const big = ratio >= 1.15, bold = l.bold && !bolds, named = CHAPTER.test(t) && t.length < 60 && !/[.!?]\s+\p{L}/u.test(t);
+  const numbered = /^\d+(\.\d+)+\.?\s+\p{Lu}/u.test(t), caps = t.replace(/[^\p{L}]/gu,"").length > 3 && t === t.toUpperCase() && t !== t.toLowerCase();
+  if (!(big || bold || named || numbered || caps)) return 0;
+  const gap = !prev || prev.y < l.y || prev.y - l.y > l.h * 1.75;
+  // a line that simply carries on from the one above, in the same lettering, is part of that paragraph
+  if (!gap && !after && !big && !named && Math.abs(prev.h - l.h) < l.h * .08 && prev.bold === l.bold && !/[.!?…"”'’]$/.test(prev.t.trim())) return 0;
+  const centred = l.end - l.x < l.wide * .7 && Math.abs((l.x + l.end) / 2 - l.left - l.wide / 2) < l.wide * .06;
+  const score = (ratio >= 1.35 ? 3 : big ? 2 : 0) + (bold ? 2 : 0) + (named ? 3 : 0) + (numbered ? 2 : 0) + (caps ? 2 : 0) + centred + gap;
+  return score < 3 ? 0 : ratio >= 1.35 || named ? 1 : big || caps ? 2 : 3;
 }
 
 /* ---------- EPUB ---------- */
@@ -1346,9 +1395,9 @@ async function readBook(file){
     let waiting = [];                          // pictures whose own paragraph had nothing to read
     for (const c of data.chapters) {
       c.paras = c.paras.flatMap(p => {
-        const s = sentences(p.t);
+        const s = p.h ? [p.t] : sentences(p.t);
         if (!s.length) { waiting.push(...(p.imgs || []), ...(p.after || [])); return []; }
-        return [{pg:p.pg, s, imgs:[...waiting.splice(0), ...(p.imgs || [])], after:p.after || []}];
+        return [{pg:p.pg, s, ...(p.h && {h:p.h}), imgs:[...waiting.splice(0), ...(p.imgs || [])], after:p.after || []}];
       });
     }
     if (waiting.length) data.chapters.findLast(c => c.paras.length)?.paras.at(-1).after.push(...waiting);
@@ -1394,9 +1443,13 @@ function paginate2(chapter){          // fill a hidden page until it is full, th
   const width = box.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight), room = bottom - parseFloat(st.paddingTop);
   let pg;                             // page number in the file, shown under the screen page
   const full = () => { const x = box.lastElementChild; return !!x && x.offsetTop + x.offsetHeight > bottom + 1; };
-  const flush = () => { if (!box.firstChild) return;
+  const flush = last => { if (!box.firstChild) return;
+    const carry = [];                   // a heading left at the foot moves on with what follows it
+    if (!last) while (box.lastElementChild?.classList.contains("hd")) { const x = box.lastElementChild; x.remove(); carry.unshift(x); }
+    if (!box.firstChild) { box.append(...carry.splice(0)); }
     const sheet = document.createElement("div"); sheet.className = "sheet"; sheet.dataset.page = `${pg} / ${book.pages}`;
-    sheet.append(...box.childNodes); sheets.push(sheet); pg = undefined; };
+    sheet.append(...box.childNodes); sheets.push(sheet); pg = undefined;
+    if (carry.length) { box.append(...carry); pg = chapter.paras[+carry[0].dataset.p].pg; } };
   const pictures = (list, at) => { for (const {src,w,h} of list || []) {
     const im = Object.assign(document.createElement("img"), {src, className:"pic", alt:"Picture from the book", draggable:false});
     const fit = max => { const k = Math.min(1, width/w, max/h); im.style.width = w*k + "px"; im.style.height = h*k + "px"; };
@@ -1404,11 +1457,13 @@ function paginate2(chapter){          // fill a hidden page until it is full, th
     if (!full()) continue;
     const left = bottom - im.offsetTop;
     if (left > room*.35) { fit(left); continue; }
-    im.remove(); flush(); pg = at; fit(room*.8); box.append(im);
+    im.remove(); flush(); pg ??= at; fit(room*.8); box.append(im);
+    if (full()) fit(Math.max(room*.35, bottom - im.offsetTop));
   } };
   for (const [k,para] of chapter.paras.entries()) {
     pictures(para.imgs, para.pg);
-    let p = document.createElement("p"); p.dataset.p = k;
+    const block = () => { const e = document.createElement("p"); e.dataset.p = k; if (para.h) e.className = "hd h" + para.h; return e; };
+    let p = block();
     for (const s of para.s) {
       const n = sents.length; sents.push(s); spans.push([]);
       let a = 0;
@@ -1422,7 +1477,7 @@ function paginate2(chapter){          // fill a hidden page until it is full, th
           const space = el.nextSibling; el.remove(); space.remove();
           if (!p.childNodes.length) p.remove();
           const last = box.lastElementChild;
-          if (last && bottom - (last.offsetTop + last.offsetHeight) <= room*.18) { flush(); p = document.createElement("p"); p.dataset.p = k; continue; }
+          if (last && bottom - (last.offsetTop + last.offsetHeight) <= room*.18) { flush(); p = block(); continue; }
           if (!p.isConnected) box.append(p);
           p.append(el, space);
         }
@@ -1434,12 +1489,12 @@ function paginate2(chapter){          // fill a hidden page until it is full, th
         if (best) { el.textContent = s.slice(a, a+best); spans[n].push(el); a += best; }
         else { el.nextSibling.remove(); el.remove(); }
         if (!p.childNodes.length) p.remove();
-        flush(); p = document.createElement("p"); p.dataset.p = k;
+        flush(); p = block();
       }
     }
     pictures(para.after, para.pg);
   }
-  flush(); box.remove();
+  flush(true); box.remove();
   return sheets;
 }
 let laidOut = "";
@@ -1609,10 +1664,11 @@ function queue(n, token){
       if (token !== run || n !== i) return;
       const el = spans[n]?.findLast(x => +x.dataset.a <= at); if (el) turnTo(el.closest(".sheet"));
     };
-    u.onboundary = e => { if (off + e.charIndex > 0) flip(off + e.charIndex); };
+    let heard = false;                 // once the voice reports its words, the timed guess below stays out of the way
+    u.onboundary = e => { heard = true; if (off + e.charIndex > 0) flip(off + e.charIndex); };
     u.onstart = () => { if (token !== run) return; lastEvent = Date.now(); if (n !== i) mark(n); fill(token);
       for (const el of spans[n] || []) { const a = +el.dataset.a;      // timed estimate, for voices that do not report words
-        if (a > off && a < off + text.length) setTimeout(() => flip(a), (a - off) / (14 * u.rate) * 1000); } };
+        if (a > off && a < off + text.length) setTimeout(() => heard || flip(a), (a - off) / (14 * u.rate) * 1000); } };
     u.onend = () => {
       if (token !== run) return;
       lastEvent = Date.now(); live.splice(live.indexOf(u), 1);
@@ -1782,6 +1838,22 @@ function search(q){
 $("q").oninput = e => search(e.target.value);
 
 /* ---------- long press or select: word menu ---------- */
+function relabel(from, to, h){       // the reader's own correction: these sentences become a heading, or ordinary text
+  const chapter = book.chapters[ch]; let n = 0;
+  chapter.paras = chapter.paras.flatMap(p => {
+    const a = Math.max(0, from - n), b = Math.min(p.s.length, to + 1 - n); n += p.s.length;
+    if (a >= b) return [p];
+    const {h:old, ...rest} = p;        // split only between sentences, so highlights and bookmarks stay on their words
+    const part = (x, y, lv) => ({...rest, ...(lv && {h:lv}), s:p.s.slice(x,y), imgs:x ? [] : p.imgs, after:y === p.s.length ? p.after : []});
+    return [a > 0 && part(0,a,old), part(a,b,h), b < p.s.length && part(b,p.s.length,old)].filter(Boolean);
+  });
+  book.meta[ch] = chapter.paras.flatMap(p => p.s.map(() => p.pg)).map((pg,k) => ({...book.meta[ch][k], pg}));
+  let para = 0;
+  book.chapters.forEach((c,ci) => { let q = 0; for (const p of c.paras) { para++; for (const s of p.s) book.meta[ci][q++].para = para; } });
+  paraTotal = para;
+  saveBook(book); halt(); render(ch, i); if (playing) speak(run);
+  status(h ? "Marked as a heading." : "Marked as normal text.");
+}
 function offsetIn(el, node, off){ const r = document.createRange(); r.selectNodeContents(el); r.setEnd(node, off); return r.toString().length; }
 function showMenu(ranges, x, y){
   pick = ranges;
@@ -1807,6 +1879,8 @@ function showMenu(ranges, x, y){
   btn(acts, "Read from here", () => { close(); jump(ranges[0].n); play(); });
   if (ranges.length === 1 && (ranges[0].a > 0 || ranges[0].b < sents[ranges[0].n].length))
     btn(acts, "Whole sentence", () => showMenu([{n:ranges[0].n, a:0, b:sents[ranges[0].n].length}], x, y));
+  for (const [label,h] of [["Heading",1],["Subheading",2],["Normal text",0]])
+    btn(acts, label, () => { close(); relabel(ranges[0].n, ranges.at(-1).n, h); });
   btn(acts, "✕", close);
   $("menu").replaceChildren(colors, acts);
   $("menu").hidden = false; $("panel").hidden = true;
@@ -3465,7 +3539,7 @@ body[data-paper]:not(.glass) :is(.ghost,#closed .block,#closed .face.inside,#clo
 body[data-paper=manuscript]:not(.glass) .sheet p{background:repeating-linear-gradient(#0000 0 1.32em,#77492329 1.32em calc(1.32em + 1px),#0000 calc(1.32em + 1px) 1.75em)}
 body[data-paper=manuscript]:not(.glass) .sheet::before{content:"";position:absolute;inset:16px 0 30px;margin:0 -7px;padding-inline:inherit;pointer-events:none;
   --rule:linear-gradient(#77492330,#77492330) no-repeat content-box;background:var(--rule) 0 0/1px 100%,var(--rule) 3px 0/1px 100%,var(--rule) 100% 0/1px 100%}
-body[data-paper=manuscript]:not(.glass) .sheet p:first-of-type::first-letter{float:left;font:3.4em/.9 UnifrakturMaguntia,serif;color:#8c1c13;padding:4px 8px 0 0}
+body[data-paper=manuscript]:not(.glass) .sheet p:first-of-type:not(.hd)::first-letter,body[data-paper=manuscript]:not(.glass) .sheet p.hd:first-of-type+p:not(.hd)::first-letter{float:left;font:3.4em/.9 UnifrakturMaguntia,serif;color:#8c1c13;padding:4px 8px 0 0}
 #closed.dressed .face.front{background:var(--art) center/100% 100%!important;box-shadow:inset 0 0 18px #0006,inset -3px 0 3px #fff2}
 #closed.dressed .board{background:var(--mat) center/cover!important}
 #closed.dressed .face.front::after{display:none}
