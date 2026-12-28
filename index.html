@@ -1241,6 +1241,7 @@ async function openShelf(){
       if (!confirm(`Remove "${b.title}" from the library?`)) return;
       await idb("readwrite", o => o.delete("lib:" + b.key));
       if (store.get("last") === b.key) store.set("last", "");
+      window.bareCover?.(b.key);
       if (book?.key === b.key) { $("shelf").close(); return closeBook(); }
       openShelf(); if (!book) coverInfo(); };
     return card;
@@ -4348,14 +4349,14 @@ function bindTiles(){
 function dress(){
   const bind = bound(), d = design(), spec = full(d,bind), id = [...spec,HQ].join(), el = q("closed"), ticket = ++asked;
   { const h = el.querySelector("h2"), t = title || "Read To Me"; if (h.textContent !== t) h.textContent = t; h.classList.toggle("long", t.length > 12);
-    const a = el.querySelector(".author"); if (a.textContent !== author) a.textContent = author; }
+    const a = el.querySelector(".author"), by = title ? author : "—Siddhanta Das"; if (a.textContent !== by) a.textContent = by; }     // no book: the app and its creator
   press(q("sets"), chosen(d,bind)); d.forEach((v,k) => press(q("p"+k), v)); press(q("bind"), bind);
   const paint = o => { if (ticket !== asked) return;
     const was = el.style.getPropertyValue("--art"); if (was && was !== o.art) el.style.setProperty("--was", was);
     for (const k of ["art","mat","mask","hue","metal","foil"]) el.style.setProperty("--" + k, o[k]);
     el.style.setProperty("--titleface", d[3] === "Rules" ? "'Cormorant Garamond',serif" : "'IM Fell English',serif");
     el.dataset.design = JSON.stringify(d); el.classList.add("dressed"); wear(bind);
-    try { localStorage.setItem("coverLast", JSON.stringify([title || "Read To Me", el.style.getPropertyValue("--titleface"), author, bind])); } catch {} };
+    try { localStorage.setItem("coverLast", JSON.stringify([title || "Read To Me", el.style.getPropertyValue("--titleface"), title ? author : "—Siddhanta Das", bind])); } catch {} };
   const B = window.bookFaces;
   const put = (o,f) => { if (ticket !== asked) return; paint(o); if (f) B.apply(f); remember(id,o); };
   if (!el.classList.contains("dressed")) {                                 // first visit: a light copy at once, the sharp one right after
@@ -4408,6 +4409,7 @@ const near = e => { const b = e.target.closest?.("#sets button,#bind button,#p0 
 dlg.addEventListener("pointerdown", near); dlg.addEventListener("pointerover", near);
 dlg.addEventListener("scroll", () => ahead(200), {passive:true});
 const use = b => { if (b) { key = b.key; title = b.title; const a = String(b.meta_?.author || "").trim(); author = a && "—" + a; return dress(); } };
+window.bareCover = gone => { if (gone === key) { key = title = author = ""; dress(); } };     // a book taken out of the library takes its name off the cover
 const show0 = show; show = b => { const r = show0(b); use(b); return r; };
 const saved0 = openSaved; openSaved = b => { use(b); return saved0(b); };
 try { const k = JSON.parse(localStorage.getItem("coverArt")); if (k?.v === 8) made.set(k.id, k.out); } catch {}
