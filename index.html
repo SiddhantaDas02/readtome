@@ -792,17 +792,20 @@ function restorer(texts){
 /* ---------- pictures inside a book: shown in place, never read aloud ---------- */
 async function picture(source){              // shrink to a light JPEG; tiny ornaments are skipped
   try {
-    let im = source;
-    if (source instanceof Blob) {
+    let im = source, bmp = null;
+    if (source instanceof Blob && !/svg/.test(source.type)) try { im = bmp = await createImageBitmap(source); } catch {}
+    if (source instanceof Blob && !bmp) {
       const url = URL.createObjectURL(source); im = new Image(); im.src = url;
-      try { await im.decode(); } finally { URL.revokeObjectURL(url); }
+      try { await im.decode(); } catch (e) { im.src = ""; throw e; } finally { URL.revokeObjectURL(url); }
     }
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
-    if (w < 48 || h < 48) return null;
+    if (w < 48 || h < 48) { bmp?.close(); return null; }
     const k = Math.min(1, 1000 / Math.max(w,h)), c = document.createElement("canvas");
     c.width = Math.round(w*k); c.height = Math.round(h*k);
     const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(im,0,0,c.width,c.height);
-    return {src:c.toDataURL("image/jpeg", .82), w:c.width, h:c.height};
+    const out = {src:c.toDataURL("image/jpeg", .82), w:c.width, h:c.height};
+    c.width = c.height = 0; bmp?.close(); if (source instanceof Blob) { if (!bmp) im.src = ""; await new Promise(r => setTimeout(r)); }
+    return out;
   } catch { return null; }
 }
 /* Walks a page in reading order. Each paragraph remembers the pictures just before it (imgs)
@@ -1380,6 +1383,22 @@ async function toEnglish(chapters){
   return true;
 }
 
+function inParts(chapters, limit = 60000){
+  const size = list => list.reduce((n,s) => n + s.length, 0);
+  return chapters.flatMap(c => {
+    if (c.paras.reduce((n,p) => n + size(p.s), 0) <= limit * 1.25) return [c];
+    const paras = c.paras.flatMap(p => {                  // a book with no paragraph breaks is one huge paragraph
+      if (size(p.s) <= 6000) return [p];
+      const bits = [[]]; let n = 0;
+      for (const s of p.s) { if (n > 3000) { bits.push([]); n = 0; } bits.at(-1).push(s); n += s.length; }
+      return bits.map((s,k) => ({...p, s, imgs:k ? [] : p.imgs, after:k === bits.length-1 ? p.after : []}));
+    });
+    const parts = [[]]; let n = 0;
+    for (const p of paras) { if (n >= limit) { parts.push([]); n = 0; } parts.at(-1).push(p); n += size(p.s); }
+    return parts.map((list,k) => ({...c, name:k ? `${c.name} (${k+1})` : c.name, paras:list}));
+  });
+}
+
 async function readBook(file){
   if (!file) return;
   stop();
@@ -1404,6 +1423,7 @@ async function readBook(file){
     if (waiting.length) data.chapters.findLast(c => c.paras.length)?.paras.at(-1).after.push(...waiting);
     data.chapters = data.chapters.filter(c => c.paras.length);
     if (!data.chapters.length) return status("No readable text found. This may be a scanned (image-only) or copy-protected book.");
+    if (matchMedia("(pointer:coarse)").matches) data.chapters = inParts(data.chapters);
     show({...data, meta_:data.meta, key:`${file.name}:${file.size}`, title:file.name.replace(/\.\w+$/,"")});
     saveBook(book);
     if (problem) { status("Not translated. Tap 🌐 Translate to English to try again.");
